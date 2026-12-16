@@ -19,6 +19,10 @@ CARPETA_FOTOS = "fotos_equipo"
 if not os.path.exists(CARPETA_FOTOS):
     os.makedirs(CARPETA_FOTOS)
 
+# Inicializar estado de sesión para la lista de Observaciones Generales
+if "lista_obs_generales" not in st.session_state:
+    st.session_state.lista_obs_generales = []
+
 
 def buscar_imagen(base_name):
     """Busca el archivo en el repositorio aceptando doble extensión o extensiones estándar."""
@@ -57,11 +61,32 @@ with c_lug1:
 with c_lug2:
     nivel_liquido = st.text_input("Nivel de Líquido", placeholder="Ej: Normal")
 
+st.markdown("---")
+
+# ==========================================
+# REGISTRO FOTOGRÁFICO ENUMERADO CON COMENTARIOS
+# ==========================================
+st.subheader("Registro Fotográfico del Equipo (Máx. 10 fotos)")
 fotos_equipo = st.file_uploader(
-    "Registro Fotográfico del Equipo (Máx. 10 fotos)",
+    "Seleccione hasta 10 fotografías del equipo:",
     type=["jpg", "jpeg", "png"],
     accept_multiple_files=True,
 )
+
+comentarios_fotos = []
+if fotos_equipo:
+    st.markdown("**Comentarios por fotografía adjunta:**")
+    for idx_f, foto_up in enumerate(fotos_equipo[:10]):
+        c_img, c_com = st.columns([1, 3])
+        with c_img:
+            st.image(foto_up, caption=f"Foto N°{idx_f + 1}", width=130)
+        with c_com:
+            com_f = st.text_input(
+                f"Comentario Foto N°{idx_f + 1}",
+                key=f"com_foto_{idx_f}",
+                placeholder=f"Ingrese descripción o hallazgo de la Foto N°{idx_f + 1}..."
+            )
+            comentarios_fotos.append(com_f)
 
 # Aviso si falta subir alguna de las 3 imágenes fijas a GitHub
 faltantes = []
@@ -83,7 +108,7 @@ st.markdown("---")
 st.subheader("2. Pruebas Eléctricas")
 
 # Razón de Transformación (TTR)
-st.markdown("**Razón de Transformación (TTR)**")
+st.markdown("**Razón de Transformación (TTR) - Tolerancia: Dif % <= 0.5%**")
 ttr_cols = st.columns(3)
 v1_input = ttr_cols[0].number_input("Tensión Primaria V1 (V)", value=13200.0, step=10.0, format="%.0f")
 v2_input = ttr_cols[1].number_input("Tensión Secundaria V2 (V)", value=400.0, step=1.0, format="%.0f")
@@ -103,11 +128,16 @@ if rel_nominal > 0:
 else:
     dif_h1_h3, dif_h2_h1, dif_h3_h2 = 0.0, 0.0, 0.0
 
+# Condicionante TTR: abs(dif) > 0.5 -> "Revisar TAP", si no -> "Aceptable"
+est_ttr_h1_h3 = "Revisar TAP" if abs(dif_h1_h3) > 0.5 else "Aceptable"
+est_ttr_h2_h1 = "Revisar TAP" if abs(dif_h2_h1) > 0.5 else "Aceptable"
+est_ttr_h3_h2 = "Revisar TAP" if abs(dif_h3_h2) > 0.5 else "Aceptable"
+
 st.write("**Fórmula de Diferencia %:** ((Rel. Nominal - Medido) / Rel. Nominal) * 100")
 st.info(
-    f"• H1-H3: (({rel_nominal} - {h1_h3}) / {rel_nominal}) * 100 = **{dif_h1_h3}%**\n"
-    f"• H2-H1: (({rel_nominal} - {h2_h1}) / {rel_nominal}) * 100 = **{dif_h2_h1}%**\n"
-    f"• H3-H2: (({rel_nominal} - {h3_h2}) / {rel_nominal}) * 100 = **{dif_h3_h2}%**"
+    f"• H1-H3: (({rel_nominal} - {h1_h3}) / {rel_nominal}) * 100 = **{dif_h1_h3}%** → **{est_ttr_h1_h3}**\n"
+    f"• H2-H1: (({rel_nominal} - {h2_h1}) / {rel_nominal}) * 100 = **{dif_h2_h1}%** → **{est_ttr_h2_h1}**\n"
+    f"• H3-H2: (({rel_nominal} - {h3_h2}) / {rel_nominal}) * 100 = **{dif_h3_h2}%** → **{est_ttr_h3_h2}**"
 )
 
 st.markdown("---")
@@ -128,6 +158,17 @@ st.markdown("---")
 
 # Aislación (Megohmetro - Test DAR en tiempo real)
 st.markdown("**Aislación (Megohmetro - Test DAR = Lectura 60s / Lectura 30s)**")
+
+
+def evaluar_dar(valor_dar):
+    if valor_dar < 1.0:
+        return "Deficiente", "inverse"
+    elif valor_dar <= 1.4:
+        return "Aceptable", "normal"
+    else:
+        return "Excelente", "normal"
+
+
 ais_cols = st.columns(3)
 
 with ais_cols[0]:
@@ -135,84 +176,134 @@ with ais_cols[0]:
     dar_at_bt_30 = st.number_input("AT-BT Inicial 30s (GOhm)", value=0.00, step=0.01, format="%.2f")
     dar_at_bt_60 = st.number_input("AT-BT Final 60s (GOhm)", value=0.00, step=0.01, format="%.2f")
     dar_at_bt = round(dar_at_bt_60 / dar_at_bt_30, 2) if dar_at_bt_30 > 0 else 0.0
-    cond_dar_at_bt = "Aceptable" if dar_at_bt >= 1.0 else "No Aceptable"
-    st.metric("DAR AT-BT", f"{dar_at_bt:.2f}", delta=cond_dar_at_bt, delta_color="normal" if dar_at_bt >= 1.0 else "inverse")
+    cond_dar_at_bt, color_at_bt = evaluar_dar(dar_at_bt)
+    st.metric("DAR AT-BT", f"{dar_at_bt:.2f}", delta=cond_dar_at_bt, delta_color=color_at_bt)
 
 with ais_cols[1]:
     st.caption("AT - M (5 kV)")
     dar_at_m_30 = st.number_input("AT-M Inicial 30s (GOhm)", value=0.00, step=0.01, format="%.2f")
     dar_at_m_60 = st.number_input("AT-M Final 60s (GOhm)", value=0.00, step=0.01, format="%.2f")
     dar_at_m = round(dar_at_m_60 / dar_at_m_30, 2) if dar_at_m_30 > 0 else 0.0
-    cond_dar_at_m = "Aceptable" if dar_at_m >= 1.0 else "No Aceptable"
-    st.metric("DAR AT-M", f"{dar_at_m:.2f}", delta=cond_dar_at_m, delta_color="normal" if dar_at_m >= 1.0 else "inverse")
+    cond_dar_at_m, color_at_m = evaluar_dar(dar_at_m)
+    st.metric("DAR AT-M", f"{dar_at_m:.2f}", delta=cond_dar_at_m, delta_color=color_at_m)
 
 with ais_cols[2]:
     st.caption("BT - M (500 V)")
     dar_bt_m_30 = st.number_input("BT-M Inicial 30s (GOhm)", value=0.00, step=0.01, format="%.2f")
     dar_bt_m_60 = st.number_input("BT-M Final 60s (GOhm)", value=0.00, step=0.01, format="%.2f")
     dar_bt_m = round(dar_bt_m_60 / dar_bt_m_30, 2) if dar_bt_m_30 > 0 else 0.0
-    cond_dar_bt_m = "Aceptable" if dar_bt_m >= 1.0 else "No Aceptable"
-    st.metric("DAR BT-M", f"{dar_bt_m:.2f}", delta=cond_dar_bt_m, delta_color="normal" if dar_bt_m >= 1.0 else "inverse")
+    cond_dar_bt_m, color_dar_bt_m = evaluar_dar(dar_bt_m)
+    st.metric("DAR BT-M", f"{dar_bt_m:.2f}", delta=cond_dar_bt_m, delta_color=color_dar_bt_m)
 
 st.markdown("---")
 
 # ==========================================
-# FORMULARIO PARA INSPECCIÓN Y GUARDADO
+# 3. INSPECCIÓN VISUAL
 # ==========================================
-with st.form("form_transformador"):
-    # 3. INSPECCIÓN VISUAL
-    st.subheader("3. Inspección Visual")
-    insp_col1, insp_col2 = st.columns(2)
-    with insp_col1:
-        pintura = st.radio("Pintura", ["Buen Estado", "Regular", "Malo"], horizontal=True)
-        empaquetaduras = st.radio("Empaquetaduras", ["Buen Estado", "Regular", "Malo"], horizontal=True)
-        aisladores_at = st.radio("Aisladores AT", ["Buen Estado", "Regular", "Malo"], horizontal=True)
-        aisladores_bt = st.radio("Aisladores BT", ["Buen Estado", "Regular", "Malo"], horizontal=True)
-        termometro = st.radio("Termómetro", ["Buen Estado", "Regular", "Malo"], horizontal=True)
-        indicador_nivel = st.radio("Indicador de Nivel", ["Buen Estado", "Regular", "Malo"], horizontal=True)
+st.subheader("3. Inspección Visual")
+insp_col1, insp_col2 = st.columns(2)
+with insp_col1:
+    pintura = st.radio("Pintura", ["Buen Estado", "Regular", "Malo"], horizontal=True)
+    empaquetaduras = st.radio("Empaquetaduras", ["Buen Estado", "Regular", "Malo"], horizontal=True)
+    aisladores_at = st.radio("Aisladores AT", ["Buen Estado", "Regular", "Malo"], horizontal=True)
+    aisladores_bt = st.radio("Aisladores BT", ["Buen Estado", "Regular", "Malo"], horizontal=True)
+    termometro = st.radio("Termómetro", ["Buen Estado", "Regular", "Malo"], horizontal=True)
+    indicador_nivel = st.radio("Indicador de Nivel", ["Buen Estado", "Regular", "Malo"], horizontal=True)
 
-    with insp_col2:
-        valvula = st.radio("Válvula de Drenaje", ["Buen Estado", "Regular", "Malo"], horizontal=True)
-        prensas_at = st.radio("Prensas AT", ["Buen Estado", "Regular", "Malo"], horizontal=True)
-        prensas_bt = st.radio("Prensas BT", ["Buen Estado", "Regular", "Malo"], horizontal=True)
-        copete_at = st.radio("Copete AT", ["Buen Estado", "Regular", "Malo"], horizontal=True)
-        copete_bt = st.radio("Copete BT", ["Buen Estado", "Regular", "Malo"], horizontal=True)
-        flanges = st.radio("Flanges", ["Buen Estado", "Regular", "Malo"], horizontal=True)
+with insp_col2:
+    valvula = st.radio("Válvula de Drenaje", ["Buen Estado", "Regular", "Malo"], horizontal=True)
+    prensas_at = st.radio("Prensas AT", ["Buen Estado", "Regular", "Malo"], horizontal=True)
+    prensas_bt = st.radio("Prensas BT", ["Buen Estado", "Regular", "Malo"], horizontal=True)
+    copete_at = st.radio("Copete AT", ["Buen Estado", "Regular", "Malo"], horizontal=True)
+    copete_bt = st.radio("Copete BT", ["Buen Estado", "Regular", "Malo"], horizontal=True)
+    flanges = st.radio("Flanges", ["Buen Estado", "Regular", "Malo"], horizontal=True)
 
-    st.markdown("---")
+st.markdown("---")
 
-    # 4. CALIFICACIÓN Y DESTINO
-    st.subheader("4. Calificación y Destino")
-    c_cal1, c_cal2, c_cal3 = st.columns(3)
-    with c_cal1:
-        st.write("**Condición según Inspección:**")
-        cond_reut = st.checkbox("Reutilizable (REUT)")
-        cond_mant = st.checkbox("Mantención en Taller (MANT)")
-        cond_malo = st.checkbox("Baja (MALO)")
+# ==========================================
+# 4. CALIFICACIÓN Y DESTINO
+# ==========================================
+st.subheader("4. Calificación y Destino")
+c_cal1, c_cal2, c_cal3 = st.columns(3)
+with c_cal1:
+    st.write("**Condición según Inspección:**")
+    cond_reut = st.checkbox("Reutilizable (REUT)")
+    cond_mant = st.checkbox("Mantención en Taller (MANT)")
+    cond_malo = st.checkbox("Baja (MALO)")
 
-    with c_cal2:
-        st.write("**Status de Usuario para Destino:**")
-        stat_inst = st.checkbox("Instalable (INST)")
-        stat_repa = st.checkbox("Para reparación (REPA)")
-        stat_bfal = st.checkbox("Baja por falla (BFAL)")
-        stat_bobs = st.checkbox("Baja por obsolecencia (BOBS)")
-        stat_brob = st.checkbox("Baja por robo (BROB)")
+with c_cal2:
+    st.write("**Status de Usuario para Destino:**")
+    stat_inst = st.checkbox("Instalable (INST)")
+    stat_repa = st.checkbox("Para reparación (REPA)")
+    stat_bfal = st.checkbox("Baja por falla (BFAL)")
+    stat_bobs = st.checkbox("Baja por obsolecencia (BOBS)")
+    stat_brob = st.checkbox("Baja por robo (BROB)")
 
-    with c_cal3:
-        st.write("**Tipo de Mantenimiento Requerido:**")
-        mcm = st.checkbox("Mant. correctivo mayor (MCM)")
-        mpb = st.checkbox("Mant. preventivo básico (MPB)")
-        na = st.checkbox("No aplica (NA)")
+with c_cal3:
+    st.write("**Tipo de Mantenimiento Requerido:**")
+    mcm = st.checkbox("Mant. correctivo mayor (MCM)")
+    mpb = st.checkbox("Mant. preventivo básico (MPB)")
+    na = st.checkbox("No aplica (NA)")
 
-    st.markdown("---")
+st.markdown("---")
 
-    # 5. OBSERVACIONES GENERALES
-    st.subheader("5. Observaciones Generales")
-    observaciones = st.text_area("Detalle de hallazgos y recomendaciones:", height=150)
+# ==========================================
+# 5. OBSERVACIONES GENERALES (Lista dinámica con botón +)
+# ==========================================
+st.subheader("5. Observaciones Generales")
+st.caption("Presione (+) junto a cada observación predefinida para agregarla a la lista del protocolo:")
 
-    enviado = st.form_submit_button("Guardar Registro")
+OPCIONES_OBS_GENERALES = [
+    "Se desgasifica el equipo",
+    "Se toman muestra de aceite para analisis de laboratorio FQ y CR.",
+    "Se realiza limpieza general del equipo",
+    "Se realiza limpieza general de bushing MT y BT",
+    'Condicion del equipo (DAR>1) es "Excelente" o "Aceptable"',
+    "Se observa corrosion en base del equipo",
+    "Se deben reemplazar empaquetaduras de gorro BT",
+    "Transformador en buen estado, puede seguir funcionando",
+]
 
-if enviado:
+for idx_opt, texto_opt in enumerate(OPCIONES_OBS_GENERALES):
+    c_opt_txt, c_opt_btn = st.columns([6, 1])
+    with c_opt_txt:
+        st.write(f"• {texto_opt}")
+    with c_opt_btn:
+        if st.button("(+)", key=f"add_obs_{idx_opt}", help="Agregar a la lista"):
+            if texto_opt not in st.session_state.lista_obs_generales:
+                st.session_state.lista_obs_generales.append(texto_opt)
+
+st.markdown("**Observaciones Generales seleccionadas para este protocolo:**")
+if st.session_state.lista_obs_generales:
+    for idx_sel, item_sel in enumerate(st.session_state.lista_obs_generales):
+        c_sel_txt, c_sel_del = st.columns([6, 1])
+        with c_sel_txt:
+            st.success(f"{idx_sel + 1}. {item_sel}")
+        with c_sel_del:
+            if st.button("Quitar", key=f"del_obs_{idx_sel}"):
+                st.session_state.lista_obs_generales.pop(idx_sel)
+                st.rerun()
+else:
+    st.info("Ninguna observación general agregada aún. Use los botones (+) de arriba.")
+
+st.markdown("---")
+
+# ==========================================
+# 6. OBSERVACIONES ESPECÍFICAS (Ingreso manual / teclado móvil)
+# ==========================================
+st.subheader("6. Observaciones Específicas")
+observaciones_especificas = st.text_area(
+    "Ingrese manualmente observaciones específicas encontradas en terreno:",
+    placeholder="Toque aquí para escribir hallazgos específicos con el teclado...",
+    height=130,
+)
+
+st.markdown("---")
+
+# ==========================================
+# BOTÓN GUARDAR REGISTRO
+# ==========================================
+if st.button("Guardar Registro", type="primary", use_container_width=True):
     # Cálculo resistencia corregida a 75 °C
     prom_res_at = (res_h1_h3 + res_h2_h1 + res_h3_h2) / 3.0
     factor_temp = (235.0 + 75.0) / (235.0 + temp_ambiente)
@@ -226,6 +317,9 @@ if enviado:
             with open(ruta_foto, "wb") as f:
                 f.write(archivo_foto.getbuffer())
             lista_rutas_fotos.append(ruta_foto)
+
+    obs_generales_str = " | ".join(st.session_state.lista_obs_generales)
+    comentarios_fotos_str = " | ".join([c.replace("|", "-") for c in comentarios_fotos])
 
     nuevo_registro = {
         "N° Protocolo": n_protocolo,
@@ -247,6 +341,9 @@ if enviado:
         "Dif % H1-H3": dif_h1_h3,
         "Dif % H2-H1": dif_h2_h1,
         "Dif % H3-H2": dif_h3_h2,
+        "Est TTR H1-H3": est_ttr_h1_h3,
+        "Est TTR H2-H1": est_ttr_h2_h1,
+        "Est TTR H3-H2": est_ttr_h3_h2,
         "Res AT H1-H3": res_h1_h3,
         "Res AT H2-H1": res_h2_h1,
         "Res AT H3-H2": res_h3_h2,
@@ -289,13 +386,21 @@ if enviado:
         "MCM": "X" if mcm else " ",
         "MPB": "X" if mpb else " ",
         "NA": "X" if na else " ",
-        "Observaciones": observaciones,
+        "Observaciones Generales": obs_generales_str,
+        "Observaciones Especificas": observaciones_especificas,
         "Rutas Fotos": "|".join(lista_rutas_fotos),
+        "Comentarios Fotos": comentarios_fotos_str,
     }
 
     df_nuevo = pd.DataFrame([nuevo_registro])
     if os.path.exists(ARCHIVO_CSV):
-        df_nuevo.to_csv(ARCHIVO_CSV, mode="a", header=False, index=False, encoding="utf-8-sig")
+        # Si cambió el esquema de columnas respecto a un CSV previo, resetea cabecera limpia
+        df_prev = pd.read_csv(ARCHIVO_CSV)
+        if list(df_prev.columns) == list(df_nuevo.columns):
+            df_nuevo.to_csv(ARCHIVO_CSV, mode="a", header=False, index=False, encoding="utf-8-sig")
+        else:
+            df_comb = pd.concat([df_prev, df_nuevo], ignore_index=True)
+            df_comb.to_csv(ARCHIVO_CSV, mode="w", header=True, index=False, encoding="utf-8-sig")
     else:
         df_nuevo.to_csv(ARCHIVO_CSV, mode="w", header=True, index=False, encoding="utf-8-sig")
 
@@ -405,25 +510,25 @@ if os.path.exists(ARCHIVO_CSV):
     pdf.set_font("Arial", "B", 9)
     pdf.cell(190, 6, txt=" 2. PRUEBAS ELECTRICAS", border=1, ln=True, fill=True)
 
-    # TTR
+    # TTR con Diagnóstico (<= 0.5% Aceptable / > 0.5% Revisar TAP)
     pdf.set_font("Arial", "B", 8)
-    pdf.cell(190, 5, txt=" Razon de Transformacion (TTR)", border=1, ln=True)
-    pdf.set_font("Arial", "", 8)
-    pdf.cell(32, 5, "Rel. Nominal", border=1, align="C")
-    pdf.cell(32, 5, "H1-H3 / X1-X0", border=1, align="C")
-    pdf.cell(21, 5, "%Dif H1-H3", border=1, align="C")
-    pdf.cell(32, 5, "H2-H1 / X2-X0", border=1, align="C")
-    pdf.cell(21, 5, "%Dif H2-H1", border=1, align="C")
-    pdf.cell(31, 5, "H3-H2 / X3-X0", border=1, align="C")
-    pdf.cell(21, 5, "%Dif H3-H2", border=1, align="C", ln=True)
+    pdf.cell(190, 5, txt=" Razon de Transformacion (TTR - Tolerancia <= 0.5%)", border=1, ln=True)
+    pdf.set_font("Arial", "", 7)
+    pdf.cell(22, 5, "Rel. Nominal", border=1, align="C")
+    pdf.cell(28, 5, "H1-H3 Med.", border=1, align="C")
+    pdf.cell(28, 5, "%Dif / Estado", border=1, align="C")
+    pdf.cell(28, 5, "H2-H1 Med.", border=1, align="C")
+    pdf.cell(28, 5, "%Dif / Estado", border=1, align="C")
+    pdf.cell(28, 5, "H3-H2 Med.", border=1, align="C")
+    pdf.cell(28, 5, "%Dif / Estado", border=1, align="C", ln=True)
 
-    pdf.cell(32, 5, str(ultimo.get("Rel Nominal", "")), border=1, align="C")
-    pdf.cell(32, 5, str(ultimo.get("TTR H1-H3", "")), border=1, align="C")
-    pdf.cell(21, 5, f"{ultimo.get('Dif % H1-H3', '')}%", border=1, align="C")
-    pdf.cell(32, 5, str(ultimo.get("TTR H2-H1", "")), border=1, align="C")
-    pdf.cell(21, 5, f"{ultimo.get('Dif % H2-H1', '')}%", border=1, align="C")
-    pdf.cell(31, 5, str(ultimo.get("TTR H3-H2", "")), border=1, align="C")
-    pdf.cell(21, 5, f"{ultimo.get('Dif % H3-H2', '')}%", border=1, align="C", ln=True)
+    pdf.cell(22, 5, str(ultimo.get("Rel Nominal", "")), border=1, align="C")
+    pdf.cell(28, 5, str(ultimo.get("TTR H1-H3", "")), border=1, align="C")
+    pdf.cell(28, 5, f"{ultimo.get('Dif % H1-H3', '')}% ({limpiar_texto(ultimo.get('Est TTR H1-H3', ''))})", border=1, align="C")
+    pdf.cell(28, 5, str(ultimo.get("TTR H2-H1", "")), border=1, align="C")
+    pdf.cell(28, 5, f"{ultimo.get('Dif % H2-H1', '')}% ({limpiar_texto(ultimo.get('Est TTR H2-H1', ''))})", border=1, align="C")
+    pdf.cell(28, 5, str(ultimo.get("TTR H3-H2", "")), border=1, align="C")
+    pdf.cell(28, 5, f"{ultimo.get('Dif % H3-H2', '')}% ({limpiar_texto(ultimo.get('Est TTR H3-H2', ''))})", border=1, align="C", ln=True)
     pdf.ln(2)
 
     # Resistencias
@@ -442,7 +547,7 @@ if os.path.exists(ARCHIVO_CSV):
 
     # Aislación DAR
     pdf.set_font("Arial", "B", 8)
-    pdf.cell(190, 5, txt=" Aislacion (Megohmetro - Test DAR >= 1.0 Aceptable)", border=1, ln=True)
+    pdf.cell(190, 5, txt=" Aislacion (Megohmetro - DAR <1 Deficiente | 1-1.4 Aceptable | >1.4 Excelente)", border=1, ln=True)
     pdf.set_font("Arial", "", 8)
     pdf.cell(45, 5, "Circuito", border=1)
     pdf.cell(35, 5, "Inicial (30 s)", border=1, align="C")
@@ -455,11 +560,21 @@ if os.path.exists(ARCHIVO_CSV):
         ("AT - M (5 kV)", "AT-M 30s", "AT-M 60s", "DAR AT-M", "Estado DAR AT-M"),
         ("BT - M (500 V)", "BT-M 30s", "BT-M 60s", "DAR BT-M", "Estado DAR BT-M"),
     ]:
+        pdf.set_text_color(0, 0, 0)
         pdf.cell(45, 5, circuito, border=1)
         pdf.cell(35, 5, f"{ultimo.get(p30, '')} GOhm", border=1, align="C")
         pdf.cell(35, 5, f"{ultimo.get(p60, '')} GOhm", border=1, align="C")
         pdf.cell(30, 5, str(ultimo.get(pdar, "")), border=1, align="C")
-        pdf.cell(45, 5, limpiar_texto(ultimo.get(pest, "")), border=1, align="C", ln=True)
+
+        estado_txt = limpiar_texto(ultimo.get(pest, ""))
+        if estado_txt == "Deficiente":
+            pdf.set_text_color(200, 0, 0)
+        else:
+            pdf.set_text_color(0, 130, 0)
+        pdf.set_font("Arial", "B", 8)
+        pdf.cell(45, 5, estado_txt, border=1, align="C", ln=True)
+        pdf.set_font("Arial", "", 8)
+        pdf.set_text_color(0, 0, 0)
     pdf.ln(3)
 
     # 3. INSPECCIÓN VISUAL
@@ -482,14 +597,30 @@ if os.path.exists(ARCHIVO_CSV):
         pdf.cell(60, 5, limpiar_texto(ultimo.get(k2, "")), border=1, ln=True)
     pdf.ln(3)
 
-    # 4. OBSERVACIONES GENERALES
+    # 4. OBSERVACIONES GENERALES (Lista)
     pdf.set_font("Arial", "B", 9)
     pdf.cell(190, 6, txt=" 4. OBSERVACIONES GENERALES", border=1, ln=True, fill=True)
     pdf.set_font("Arial", "", 8)
-    pdf.multi_cell(190, 5, limpiar_texto(ultimo.get("Observaciones", "")), border=1)
+    obs_gen_raw = str(ultimo.get("Observaciones Generales", ""))
+    if obs_gen_raw and obs_gen_raw != "nan" and obs_gen_raw.strip():
+        items_obs = [o.strip() for o in obs_gen_raw.split("|") if o.strip()]
+        texto_obs_gen = "\n".join([f"- {it}" for it in items_obs])
+    else:
+        texto_obs_gen = "Sin observaciones generales seleccionadas."
+    pdf.multi_cell(190, 4.5, limpiar_texto(texto_obs_gen), border=1)
+    pdf.ln(2)
+
+    # 5. OBSERVACIONES ESPECÍFICAS
+    pdf.set_font("Arial", "B", 9)
+    pdf.cell(190, 6, txt=" 5. OBSERVACIONES ESPECIFICAS", border=1, ln=True, fill=True)
+    pdf.set_font("Arial", "", 8)
+    obs_esp_raw = str(ultimo.get("Observaciones Especificas", ""))
+    if not obs_esp_raw or obs_esp_raw == "nan" or not obs_esp_raw.strip():
+        obs_esp_raw = "Sin observaciones especificas."
+    pdf.multi_cell(190, 4.5, limpiar_texto(obs_esp_raw), border=1)
     pdf.ln(3)
 
-    # 5. CALIFICACIÓN Y DESTINO
+    # 6. CALIFICACIÓN Y DESTINO
     pdf.set_font("Arial", "B", 8)
     pdf.cell(63, 5, "Calificacion definitiva:", border=1, fill=True)
     pdf.cell(63, 5, "Status de usuario para destino:", border=1, fill=True)
@@ -511,28 +642,28 @@ if os.path.exists(ARCHIVO_CSV):
     pdf.cell(63, 5, "", border=1)
     pdf.cell(63, 5, f"Para reparacion (REPA): [{ultimo.get('REPA', ' ')}]", border=1)
     pdf.cell(64, 5, f"Instalable (INST): [{ultimo.get('INST', ' ')}]", border=1, ln=True)
-    pdf.ln(6)
+    pdf.ln(5)
 
-    # 6. BLOQUE DE FIRMAS FIJAS Y PIE DOCUMENTAL
-    if pdf.get_y() > 235:
+    # 7. BLOQUE DE FIRMAS FIJAS, PIE DOCUMENTAL Y RECUADRO DE CONTACTO
+    if pdf.get_y() > 225:
         pdf.add_page()
 
     y_firma = pdf.get_y()
 
     if RUTA_FIRMA_SEC:
-        pdf.image(RUTA_FIRMA_SEC, x=35, y=y_firma, w=38, h=20)
+        pdf.image(RUTA_FIRMA_SEC, x=35, y=y_firma, w=38, h=18)
 
     if RUTA_FIRMA_OBRA:
-        pdf.image(RUTA_FIRMA_OBRA, x=130, y=y_firma, w=42, h=20)
+        pdf.image(RUTA_FIRMA_OBRA, x=130, y=y_firma, w=42, h=18)
 
-    pdf.ln(22)
+    pdf.ln(20)
     pdf.set_font("Arial", "B", 8)
     pdf.cell(95, 4, txt="Ingeniero Electrico Aut. SEC, clase A", align="C")
     pdf.cell(95, 4, txt="Ingeniero a Cargo de la Obra - SVF", align="C", ln=True)
     pdf.set_font("Arial", "", 8)
     pdf.cell(95, 4, txt="RUT: 10.865.479-1", align="C")
     pdf.cell(95, 4, txt="SVF INGENIERIA ELECT. E INDUST.", align="C", ln=True)
-    pdf.ln(4)
+    pdf.ln(3)
 
     pdf.set_font("Arial", "", 7)
     pdf.cell(95, 4, "ELABORADO POR: Sr. Santiago Vasquez Fuentealba", border=1)
@@ -542,23 +673,65 @@ if os.path.exists(ARCHIVO_CSV):
     pdf.cell(30, 4, "REV.: 4", border=1)
     pdf.cell(65, 4, f"FECHA: {limpiar_texto(ultimo.get('Fecha', ''))}", border=1, ln=True)
 
-    # ANEXO FOTOGRÁFICO (si se subieron fotos del equipo)
+    # Recuadro de Contacto inmediatamente debajo de Revisado / Aprobado
+    pdf.set_font("Arial", "B", 7.5)
+    pdf.cell(
+        190,
+        5,
+        txt="Contacto: celular: +56994409694  |  email: svasquez@svfingenieria.cl  |  www.svfingenieria.cl",
+        border=1,
+        ln=True,
+        align="C",
+    )
+
+    # 8. ANEXO FOTOGRÁFICO NUMERADO CON COMENTARIOS POR FOTO
     rutas_fotos_str = str(ultimo.get("Rutas Fotos", ""))
+    comentarios_fotos_raw = str(ultimo.get("Comentarios Fotos", ""))
     if rutas_fotos_str and rutas_fotos_str != "nan":
         fotos_validas = [r for r in rutas_fotos_str.split("|") if r and os.path.exists(r)]
+        lista_coms = comentarios_fotos_raw.split(" | ") if (comentarios_fotos_raw and comentarios_fotos_raw != "nan") else []
+
         if fotos_validas:
             pdf.add_page()
             pdf.set_font("Arial", "B", 10)
-            pdf.cell(190, 7, txt=f"ANEXO FOTOGRAFICO - PROTOCOLO N°{ultimo.get('N° Protocolo', '')}", border=1, ln=True, align="C", fill=True)
+            pdf.cell(
+                190,
+                7,
+                txt=f"ANEXO FOTOGRAFICO - PROTOCOLO N°{ultimo.get('N° Protocolo', '')}",
+                border=1,
+                ln=True,
+                align="C",
+                fill=True,
+            )
             pdf.ln(4)
-            x_positions = [15, 110]
+
+            x_positions = [12, 108]
+            y_fila_actual = pdf.get_y()
+
             for idx, ruta_f in enumerate(fotos_validas):
                 col_idx = idx % 2
                 if col_idx == 0 and idx > 0:
-                    pdf.ln(68)
-                if pdf.get_y() > 215:
-                    pdf.add_page()
-                pdf.image(ruta_f, x=x_positions[col_idx], y=pdf.get_y(), w=85, h=62)
+                    y_fila_actual += 78
+                    if y_fila_actual > 210:
+                        pdf.add_page()
+                        y_fila_actual = pdf.get_y()
+
+                x_actual = x_positions[col_idx]
+                comentario_actual = lista_coms[idx].strip() if idx < len(lista_coms) and lista_coms[idx].strip() else "Sin comentario."
+
+                # Marco de la tarjeta de foto enumerada
+                pdf.rect(x_actual, y_fila_actual, 90, 74)
+                pdf.set_xy(x_actual, y_fila_actual)
+                pdf.set_font("Arial", "B", 8)
+                pdf.cell(90, 5, f"FOTO N°{idx + 1}", border=1, align="C", fill=True)
+
+                # Imagen
+                pdf.image(ruta_f, x=x_actual + 5, y=y_fila_actual + 6.5, w=80, h=52)
+
+                # Comentario al pie de la foto
+                pdf.set_xy(x_actual + 1, y_fila_actual + 60)
+                pdf.set_font("Arial", "", 7)
+                pdf.multi_cell(88, 3.5, limpiar_texto(f"Obs: {comentario_actual}")[:115])
 
     pdf_bytes = bytes(pdf.output())
 
