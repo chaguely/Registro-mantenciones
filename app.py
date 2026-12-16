@@ -2,7 +2,7 @@ import streamlit as st
 import pandas as pd
 import os
 from datetime import date
-from fpdf2 import FPDF
+from fpdf import FPDF
 import io
 import math
 
