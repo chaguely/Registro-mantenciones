@@ -15,11 +15,23 @@ st.markdown("---")
 
 ARCHIVO_CSV = "registros_transformadores.csv"
 CARPETA_FOTOS = "fotos_equipo"
-CARPETA_FIRMAS = "firmas"
 
-for carpeta in [CARPETA_FOTOS, CARPETA_FIRMAS]:
-    if not os.path.exists(carpeta):
-        os.makedirs(carpeta)
+if not os.path.exists(CARPETA_FOTOS):
+    os.makedirs(CARPETA_FOTOS)
+
+
+def buscar_imagen(base_name):
+    """Busca el archivo en el repositorio aceptando doble extensión o extensiones estándar."""
+    for ext in [".png.jpeg", ".png", ".jpg", ".jpeg"]:
+        ruta = base_name + ext
+        if os.path.exists(ruta):
+            return ruta
+    return None
+
+
+RUTA_LOGO = buscar_imagen("logo_svf")
+RUTA_FIRMA_SEC = buscar_imagen("firma_sec")
+RUTA_FIRMA_OBRA = buscar_imagen("firma_obra")
 
 # ==========================================
 # 1. IDENTIFICACIÓN Y CONDICIONES DEL EQUIPO
@@ -46,18 +58,22 @@ with c_lug2:
     nivel_liquido = st.text_input("Nivel de Líquido", placeholder="Ej: Normal")
 
 fotos_equipo = st.file_uploader(
-    "Registro Fotográfico (Máx. 10 fotos)",
+    "Registro Fotográfico del Equipo (Máx. 10 fotos)",
     type=["jpg", "jpeg", "png"],
     accept_multiple_files=True,
 )
 
-# FIRMAS AUTORIZADAS
-st.subheader("Firmas Autorizadas para Entregable")
-col_f1, col_f2 = st.columns(2)
-with col_f1:
-    firma_sec = st.file_uploader("Firma Inspector Eléctrico Aut. SEC", type=["png", "jpg", "jpeg"])
-with col_f2:
-    firma_jefe = st.file_uploader("Firma / Timbre SVF Ingeniería", type=["png", "jpg", "jpeg"])
+# Aviso si falta subir alguna de las 3 imágenes fijas a GitHub
+faltantes = []
+if not RUTA_LOGO:
+    faltantes.append("logo_svf.png.jpeg")
+if not RUTA_FIRMA_SEC:
+    faltantes.append("firma_sec.png.jpeg")
+if not RUTA_FIRMA_OBRA:
+    faltantes.append("firma_obra.png.jpeg")
+
+if faltantes:
+    st.warning(f"Falta subir a GitHub: {', '.join(faltantes)}")
 
 st.markdown("---")
 
@@ -197,20 +213,6 @@ with st.form("form_transformador"):
     enviado = st.form_submit_button("Guardar Registro")
 
 if enviado:
-    ruta_firma_jefe = ""
-    if firma_jefe:
-        ext_j = os.path.splitext(firma_jefe.name)[1] or ".png"
-        ruta_firma_jefe = os.path.join(CARPETA_FIRMAS, f"firma_jefe_{n_protocolo}{ext_j}")
-        with open(ruta_firma_jefe, "wb") as f:
-            f.write(firma_jefe.getbuffer())
-
-    ruta_firma_sec = ""
-    if firma_sec:
-        ext_s = os.path.splitext(firma_sec.name)[1] or ".png"
-        ruta_firma_sec = os.path.join(CARPETA_FIRMAS, f"firma_sec_{n_protocolo}{ext_s}")
-        with open(ruta_firma_sec, "wb") as f:
-            f.write(firma_sec.getbuffer())
-
     # Cálculo resistencia corregida a 75 °C
     prom_res_at = (res_h1_h3 + res_h2_h1 + res_h3_h2) / 3.0
     factor_temp = (235.0 + 75.0) / (235.0 + temp_ambiente)
@@ -288,8 +290,6 @@ if enviado:
         "MPB": "X" if mpb else " ",
         "NA": "X" if na else " ",
         "Observaciones": observaciones,
-        "Ruta Firma Jefe": ruta_firma_jefe,
-        "Ruta Firma SEC": ruta_firma_sec,
         "Rutas Fotos": "|".join(lista_rutas_fotos),
     }
 
@@ -320,27 +320,56 @@ if os.path.exists(ARCHIVO_CSV):
     pdf.add_page()
     pdf.set_auto_page_break(auto=True, margin=12)
 
-    # ENCABEZADO OFICIAL
-    pdf.set_font("Arial", "B", 12)
-    pdf.cell(
-        190,
-        8,
-        txt=limpiar_texto(
-            f"PROTOCOLO DE MEDICION N°{ultimo.get('N° Protocolo', '')} - INSPECCION Y DIAGNOSTICO DE TRANSFORMADOR"
-        ),
-        border=1,
-        ln=True,
-        align="C",
-    )
-    pdf.set_font("Arial", "", 8)
-    pdf.cell(
-        190,
-        5,
-        txt="SVF INGENIERIA ELECTRICA E INDUSTRIAL | RUT: 76.251.578-4",
-        border=1,
-        ln=True,
-        align="C",
-    )
+    # ENCABEZADO OFICIAL CON LOGO CIRCULAR DE SVF
+    y_header = pdf.get_y()
+    if RUTA_LOGO:
+        pdf.rect(10, y_header, 24, 16)
+        pdf.image(RUTA_LOGO, x=15, y=y_header + 1, w=14, h=14)
+
+        pdf.set_xy(34, y_header)
+        pdf.set_font("Arial", "B", 10)
+        pdf.cell(
+            166,
+            9,
+            txt=limpiar_texto(
+                f"PROTOCOLO DE MEDICION N°{ultimo.get('N° Protocolo', '')} - DIAGNOSTICO DE TRANSFORMADOR"
+            ),
+            border=1,
+            ln=True,
+            align="C",
+        )
+        pdf.set_x(34)
+        pdf.set_font("Arial", "", 8)
+        pdf.cell(
+            166,
+            7,
+            txt="SVF INGENIERIA ELECTRICA E INDUSTRIAL | RUT: 76.251.578-4",
+            border=1,
+            ln=True,
+            align="C",
+        )
+    else:
+        pdf.set_font("Arial", "B", 12)
+        pdf.cell(
+            190,
+            8,
+            txt=limpiar_texto(
+                f"PROTOCOLO DE MEDICION N°{ultimo.get('N° Protocolo', '')} - INSPECCION Y DIAGNOSTICO DE TRANSFORMADOR"
+            ),
+            border=1,
+            ln=True,
+            align="C",
+        )
+        pdf.set_font("Arial", "", 8)
+        pdf.cell(
+            190,
+            5,
+            txt="SVF INGENIERIA ELECTRICA E INDUSTRIAL | RUT: 76.251.578-4",
+            border=1,
+            ln=True,
+            align="C",
+        )
+
     pdf.ln(3)
 
     # 1. IDENTIFICACIÓN
@@ -413,7 +442,7 @@ if os.path.exists(ARCHIVO_CSV):
 
     # Aislación DAR
     pdf.set_font("Arial", "B", 8)
-    pdf.cell(190, 5, txt=" Aislacion (Megohmetro - Test DAR >= 1)", border=1, ln=True)
+    pdf.cell(190, 5, txt=" Aislacion (Megohmetro - Test DAR >= 1.0 Aceptable)", border=1, ln=True)
     pdf.set_font("Arial", "", 8)
     pdf.cell(45, 5, "Circuito", border=1)
     pdf.cell(35, 5, "Inicial (30 s)", border=1, align="C")
@@ -484,27 +513,25 @@ if os.path.exists(ARCHIVO_CSV):
     pdf.cell(64, 5, f"Instalable (INST): [{ultimo.get('INST', ' ')}]", border=1, ln=True)
     pdf.ln(6)
 
-    # 6. BLOQUE DE FIRMAS Y PIE DOCUMENTAL
+    # 6. BLOQUE DE FIRMAS FIJAS Y PIE DOCUMENTAL
     if pdf.get_y() > 235:
         pdf.add_page()
 
     y_firma = pdf.get_y()
-    ruta_sec = str(ultimo.get("Ruta Firma SEC", ""))
-    ruta_jefe = str(ultimo.get("Ruta Firma Jefe", ""))
 
-    if ruta_sec and ruta_sec != "nan" and os.path.exists(ruta_sec):
-        pdf.image(ruta_sec, x=32, y=y_firma, w=45)
+    if RUTA_FIRMA_SEC:
+        pdf.image(RUTA_FIRMA_SEC, x=35, y=y_firma, w=38, h=20)
 
-    if ruta_jefe and ruta_jefe != "nan" and os.path.exists(ruta_jefe):
-        pdf.image(ruta_jefe, x=128, y=y_firma, w=45)
+    if RUTA_FIRMA_OBRA:
+        pdf.image(RUTA_FIRMA_OBRA, x=130, y=y_firma, w=42, h=20)
 
-    pdf.ln(24)
+    pdf.ln(22)
     pdf.set_font("Arial", "B", 8)
     pdf.cell(95, 4, txt="Ingeniero Electrico Aut. SEC, clase A", align="C")
-    pdf.cell(95, 4, txt="SVF INGENIERIA ELECT. E INDUST.", align="C", ln=True)
+    pdf.cell(95, 4, txt="Ingeniero a Cargo de la Obra - SVF", align="C", ln=True)
     pdf.set_font("Arial", "", 8)
     pdf.cell(95, 4, txt="RUT: 10.865.479-1", align="C")
-    pdf.cell(95, 4, txt="RUT: 76.251.578-4", align="C", ln=True)
+    pdf.cell(95, 4, txt="SVF INGENIERIA ELECT. E INDUST.", align="C", ln=True)
     pdf.ln(4)
 
     pdf.set_font("Arial", "", 7)
@@ -514,6 +541,24 @@ if os.path.exists(ARCHIVO_CSV):
     pdf.cell(95, 4, "REVISADO / APROBADO: SVF INGENIERIA ELECTRICA", border=1)
     pdf.cell(30, 4, "REV.: 4", border=1)
     pdf.cell(65, 4, f"FECHA: {limpiar_texto(ultimo.get('Fecha', ''))}", border=1, ln=True)
+
+    # ANEXO FOTOGRÁFICO (si se subieron fotos del equipo)
+    rutas_fotos_str = str(ultimo.get("Rutas Fotos", ""))
+    if rutas_fotos_str and rutas_fotos_str != "nan":
+        fotos_validas = [r for r in rutas_fotos_str.split("|") if r and os.path.exists(r)]
+        if fotos_validas:
+            pdf.add_page()
+            pdf.set_font("Arial", "B", 10)
+            pdf.cell(190, 7, txt=f"ANEXO FOTOGRAFICO - PROTOCOLO N°{ultimo.get('N° Protocolo', '')}", border=1, ln=True, align="C", fill=True)
+            pdf.ln(4)
+            x_positions = [15, 110]
+            for idx, ruta_f in enumerate(fotos_validas):
+                col_idx = idx % 2
+                if col_idx == 0 and idx > 0:
+                    pdf.ln(68)
+                if pdf.get_y() > 215:
+                    pdf.add_page()
+                pdf.image(ruta_f, x=x_positions[col_idx], y=pdf.get_y(), w=85, h=62)
 
     pdf_bytes = bytes(pdf.output())
 
