@@ -80,15 +80,14 @@ with st.form("form_transformador"):
   # 2. PRUEBAS ELÉCTRICAS
   st.subheader("2. Pruebas Eléctricas")
 
-  # Razón de Transformación (TTR)
+  # Razón de Transformación (TTR) SIN TAP, Cálculo Directo
   st.markdown("**Razón de Transformación (TTR)**")
   ttr_cols = st.columns(4)
-  tap_seleccionado = ttr_cols[0].selectbox("Seleccionar TAP", [1, 2, 3, 4, 5])
-  v1_input = ttr_cols[1].number_input(
-      "Tensión V1 (V)", value=13200.0, step=10.0, format="%.0f"
+  v1_input = ttr_cols[0].number_input(
+      "Tensión Primaria V1 (V)", value=13200.0, step=10.0, format="%.0f"
   )
-  v2_input = ttr_cols[2].number_input(
-      "Tensión V2 (V)", value=400.0, step=1.0, format="%.0f"
+  v2_input = ttr_cols[1].number_input(
+      "Tensión Secundaria V2 (V)", value=400.0, step=1.0, format="%.0f"
   )
 
   # Cálculo explícito de relación nominal
@@ -116,10 +115,15 @@ with st.form("form_transformador"):
   else:
     dif_h1_h3, dif_h2_h1, dif_h3_h2 = 0.0, 0.0, 0.0
 
+  st.write(
+      "**Fórmula de Diferencia %:** ((Rel. Nominal - Medido) / Rel. Nominal) *"
+      " 100"
+  )
   st.info(
-      f"Explicación Cálculo Dif %: ((Rel. Nominal ({rel_nominal}) -"
-      f" Medido) / Rel. Nominal) * 100\n\n• H1-H3: {dif_h1_h3}%  |  •"
-      f" H2-H1: {dif_h2_h1}%  |  • H3-H2: {dif_h3_h2}%"
+      f"• H1-H3: (({rel_nominal} - {h1_h3}) / {rel_nominal}) * 100 ="
+      f" **{dif_h1_h3}%**\n• H2-H1: (({rel_nominal} - {h2_h1}) / {rel_nominal})"
+      f" * 100 = **{dif_h2_h1}%**\n• H3-H2: (({rel_nominal} - {h3_h2}) /"
+      f" {rel_nominal}) * 100 = **{dif_h3_h2}%**"
   )
 
   st.markdown("---")
@@ -180,7 +184,7 @@ with st.form("form_transformador"):
 
   st.markdown("---")
 
-  # 3. INSPECCIÓN VISUAL (Opciones restauradas)
+  # 3. INSPECCIÓN VISUAL
   st.subheader("3. Inspección Visual")
   insp_col1, insp_col2 = st.columns(2)
   with insp_col1:
@@ -225,7 +229,7 @@ with st.form("form_transformador"):
 
   st.markdown("---")
 
-  # 4. CALIFICACIÓN Y DESTINO (Casillas Exactas)
+  # 4. CALIFICACIÓN Y DESTINO
   st.subheader("4. Calificación y Destino")
   c_cal1, c_cal2, c_cal3 = st.columns(3)
   with c_cal1:
@@ -323,7 +327,6 @@ if enviado:
       "Temp. Líquido (°C)": temp_liquido,
       "Lugar Inspección": lugar_inspeccion,
       "Nivel Líquido": nivel_liquido,
-      "TAP TTR": tap_seleccionado,
       "V1 (V)": v1_input,
       "V2 (V)": v2_input,
       "Rel Nominal": rel_nominal,
@@ -479,16 +482,7 @@ if os.path.exists(ARCHIVO_CSV):
 
   # TTR
   pdf.set_font("Arial", "B", 8)
-  pdf.cell(
-      190,
-      5,
-      txt=(
-          " Razon de Transformacion (TTR) - TAP Medido:"
-          f" {ultimo.get('TAP TTR', '')}"
-      ),
-      border=1,
-      ln=True,
-  )
+  pdf.cell(190, 5, txt=" Razon de Transformacion (TTR)", border=1, ln=True)
   pdf.set_font("Arial", "", 8)
   pdf.cell(32, 5, "Rel. Nominal", border=1, align="C")
   pdf.cell(32, 5, "H1-H3 / X1-X0", border=1, align="C")
