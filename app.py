@@ -1,5 +1,5 @@
-importmath
-importos
+import math
+import os
 from datetime import date
 import io
 from PIL import Image
