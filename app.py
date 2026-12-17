@@ -65,35 +65,40 @@ def procesar_firma(ruta_img):
 
 def configurar_fuente_unicode(pdf_obj):
     """
-    Registra una fuente TrueType con soporte Unicode (para renderizar µ y Ω sin errores)
-    buscando rutas estándar en Linux (Streamlit Cloud) y Windows.
+    Busca fuentes TrueType con soporte Unicode (µ, Ω, ≤) en Linux (Streamlit Cloud),
+    Windows o en la carpeta local del proyecto.
     Retorna (nombre_fuente, soporta_unicode).
     """
-    candidatos = [
-        (
-            "DejaVu",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-        ),
-        (
-            "Liberation",
-            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
-        ),
-        (
-            "ArialUni",
-            "C:/Windows/Fonts/arial.ttf",
-            "C:/Windows/Fonts/arialbd.ttf",
-        ),
+    pares_buscados = [
+        ("DejaVuSans.ttf", "DejaVuSans-Bold.ttf", "DejaVu"),
+        ("LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf", "Liberation"),
+        ("FreeSans.ttf", "FreeSansBold.ttf", "FreeSans"),
+        ("arial.ttf", "arialbd.ttf", "ArialUni"),
     ]
-    for nombre, ruta_reg, ruta_bold in candidatos:
-        if os.path.exists(ruta_reg) and os.path.exists(ruta_bold):
+    directorios = ["/usr/share/fonts", "C:/Windows/Fonts", "."]
+    encontrados = {}
+
+    for base_dir in directorios:
+        if not os.path.exists(base_dir):
+            continue
+        for root, _, files in os.walk(base_dir):
+            for f in files:
+                f_low = f.lower()
+                for reg, bold, _ in pares_buscados:
+                    if f_low == reg.lower():
+                        encontrados[reg] = os.path.join(root, f)
+                    elif f_low == bold.lower():
+                        encontrados[bold] = os.path.join(root, f)
+
+    for reg, bold, nombre in pares_buscados:
+        if reg in encontrados and bold in encontrados:
             try:
-                pdf_obj.add_font(nombre, "", ruta_reg)
-                pdf_obj.add_font(nombre, "B", ruta_bold)
+                pdf_obj.add_font(nombre, "", encontrados[reg])
+                pdf_obj.add_font(nombre, "B", encontrados[bold])
                 return nombre, True
             except Exception:
                 continue
+
     return "Arial", False
 
 
@@ -520,37 +525,61 @@ if os.path.exists(ARCHIVO_CSV):
     pdf.fuente_doc = FUENTE
 
     pdf.alias_nb_pages()
-    pdf.set_margins(left=10, top=7, right=10)
+    pdf.set_margins(left=10, top=7.5, right=10)
     pdf.set_auto_page_break(auto=False)
     pdf.add_page()
 
     COLOR_FONDO_AZUL = (220, 230, 242)
     COLOR_TEXTO_NAVY = (20, 52, 100)
 
+    # Constantes de espaciado para mantener proporcionalidad visual en toda la hoja
+    SALTO_SECCION = 4.2
+    SALTO_SUBSECCION = 2.5
+    ALTO_TITULO = 5.5
+
     def txt(valor):
         return limpiar_texto(valor, USA_UNICODE)
 
-    # ENCABEZADO OFICIAL CON LOGO
+    # ENCABEZADO OFICIAL CON LOGO PROPORCIONAL Y MÁS VISIBLE
     y_header = pdf.get_y()
     if RUTA_LOGO:
-        pdf.rect(10, y_header, 28, 18)
-        pdf.image(RUTA_LOGO, x=14, y=y_header + 2, w=20, h=14)
+        box_w, box_h = 36, 22
+        pdf.rect(10, y_header, box_w, box_h)
 
-        pdf.set_xy(38, y_header)
-        pdf.set_font(FUENTE, "B", 11)
+        # Escala el logo preservando exactamente su relación de aspecto original
+        try:
+            with Image.open(RUTA_LOGO) as im_logo:
+                w_px, h_px = im_logo.size
+            ratio = w_px / h_px if h_px > 0 else 1.0
+            max_w, max_h = 32.0, 19.0
+            if (max_w / max_h) > ratio:
+                logo_h = max_h
+                logo_w = logo_h * ratio
+            else:
+                logo_w = max_w
+                logo_h = logo_w / ratio
+        except Exception:
+            logo_w, logo_h = 22.0, 19.0
+
+        logo_x = 10 + (box_w - logo_w) / 2.0
+        logo_y = y_header + (box_h - logo_h) / 2.0
+        pdf.image(RUTA_LOGO, x=logo_x, y=logo_y, w=logo_w, h=logo_h)
+
+        pdf.set_xy(10 + box_w, y_header)
+        pdf.set_font(FUENTE, "B", 10.5)
         pdf.cell(
-            162,
-            9,
+            190 - box_w,
+            12,
             txt=txt(f"PROTOCOLO DE MEDICIÓN N°{ultimo.get('N° Protocolo', '')} - DIAGNÓSTICO DE TRANSFORMADOR"),
             border=1,
             ln=True,
             align="C",
         )
-        pdf.set_x(38)
-        pdf.set_font(FUENTE, "", 8)
+        pdf.set_x(10 + box_w)
+        pdf.set_font(FUENTE, "", 8.2)
         pdf.cell(
-            162,
-            9,
+            190 - box_w,
+            10,
             txt="SVF INGENIERÍA ELÉCTRICA E INDUSTRIAL | RUT: 76.251.578-4",
             border=1,
             ln=True,
@@ -560,110 +589,112 @@ if os.path.exists(ARCHIVO_CSV):
         pdf.set_font(FUENTE, "B", 12)
         pdf.cell(
             190,
-            9,
+            11,
             txt=txt(f"PROTOCOLO DE MEDICIÓN N°{ultimo.get('N° Protocolo', '')} - INSPECCIÓN Y DIAGNÓSTICO DE TRANSFORMADOR"),
             border=1,
             ln=True,
             align="C",
         )
-        pdf.set_font(FUENTE, "", 8)
+        pdf.set_font(FUENTE, "", 8.2)
         pdf.cell(
             190,
-            6,
+            8,
             txt="SVF INGENIERÍA ELÉCTRICA E INDUSTRIAL | RUT: 76.251.578-4",
             border=1,
             ln=True,
             align="C",
         )
 
-    pdf.ln(2.5)
+    pdf.ln(SALTO_SECCION)
 
     # 1. IDENTIFICACIÓN
     pdf.set_font(FUENTE, "B", 8.5)
     pdf.set_fill_color(*COLOR_FONDO_AZUL)
-    pdf.cell(190, 5, txt=" 1. IDENTIFICACIÓN / INFORMACIÓN GENERAL", border=1, ln=True, fill=True)
+    pdf.cell(190, ALTO_TITULO, txt=" 1. IDENTIFICACIÓN / INFORMACIÓN GENERAL", border=1, ln=True, fill=True)
     pdf.set_font(FUENTE, "", 7.8)
 
-    pdf.cell(40, 4.2, "Nombre de Cliente:", border=1)
-    pdf.cell(150, 4.2, txt(ultimo.get("Cliente", "")), border=1, ln=True)
+    h_id = 4.6
+    pdf.cell(40, h_id, "Nombre de Cliente:", border=1)
+    pdf.cell(150, h_id, txt(ultimo.get("Cliente", "")), border=1, ln=True)
 
-    pdf.cell(40, 4.2, "ID / Ubicación Equipo:", border=1)
-    pdf.cell(75, 4.2, txt(ultimo.get("ID Equipo", "")), border=1)
-    pdf.cell(35, 4.2, "N° de Serie:", border=1)
-    pdf.cell(40, 4.2, txt(ultimo.get("N° Serie", "")), border=1, ln=True)
+    pdf.cell(40, h_id, "ID / Ubicación Equipo:", border=1)
+    pdf.cell(75, h_id, txt(ultimo.get("ID Equipo", "")), border=1)
+    pdf.cell(35, h_id, "N° de Serie:", border=1)
+    pdf.cell(40, h_id, txt(ultimo.get("N° Serie", "")), border=1, ln=True)
 
-    pdf.cell(40, 4.2, "Fecha Inspección:", border=1)
-    pdf.cell(35, 4.2, txt(ultimo.get("Fecha", "")), border=1)
-    pdf.cell(30, 4.2, "T. Amb. (°C):", border=1)
-    pdf.cell(25, 4.2, txt(f"{ultimo.get('Temp. Amb (°C)', '')} °C"), border=1)
-    pdf.cell(30, 4.2, "Humedad (%):", border=1)
-    pdf.cell(30, 4.2, txt(f"{ultimo.get('Humedad (%)', '')} %"), border=1, ln=True)
+    pdf.cell(40, h_id, "Fecha Inspección:", border=1)
+    pdf.cell(35, h_id, txt(ultimo.get("Fecha", "")), border=1)
+    pdf.cell(30, h_id, "T. Amb. (°C):", border=1)
+    pdf.cell(25, h_id, txt(f"{ultimo.get('Temp. Amb (°C)', '')} °C"), border=1)
+    pdf.cell(30, h_id, "Humedad (%):", border=1)
+    pdf.cell(30, h_id, txt(f"{ultimo.get('Humedad (%)', '')} %"), border=1, ln=True)
 
-    pdf.cell(40, 4.2, "Lugar de Inspección:", border=1)
-    pdf.cell(35, 4.2, txt(ultimo.get("Lugar Inspección", "")), border=1)
-    pdf.cell(30, 4.2, "T. Líquido (°C):", border=1)
-    pdf.cell(25, 4.2, txt(f"{ultimo.get('Temp. Líquido (°C)', '')} °C"), border=1)
-    pdf.cell(30, 4.2, "Nivel Líquido:", border=1)
-    pdf.cell(30, 4.2, txt(ultimo.get("Nivel Líquido", "")), border=1, ln=True)
-    pdf.ln(1.8)
+    pdf.cell(40, h_id, "Lugar de Inspección:", border=1)
+    pdf.cell(35, h_id, txt(ultimo.get("Lugar Inspección", "")), border=1)
+    pdf.cell(30, h_id, "T. Líquido (°C):", border=1)
+    pdf.cell(25, h_id, txt(f"{ultimo.get('Temp. Líquido (°C)', '')} °C"), border=1)
+    pdf.cell(30, h_id, "Nivel Líquido:", border=1)
+    pdf.cell(30, h_id, txt(ultimo.get("Nivel Líquido", "")), border=1, ln=True)
+    pdf.ln(SALTO_SECCION)
 
     # 2. PRUEBAS ELÉCTRICAS
     pdf.set_font(FUENTE, "B", 8.5)
-    pdf.cell(190, 5, txt=" 2. PRUEBAS ELÉCTRICAS", border=1, ln=True, fill=True)
+    pdf.cell(190, ALTO_TITULO, txt=" 2. PRUEBAS ELÉCTRICAS", border=1, ln=True, fill=True)
 
+    h_pr = 4.5
     # TAP Asociado
-    pdf.set_font(FUENTE, "B", 7.5)
-    pdf.cell(40, 4.2, "TAP Asociado:", border=1)
-    pdf.set_font(FUENTE, "", 7.5)
-    pdf.cell(150, 4.2, txt(ultimo.get("TAP Asociado", "TAP 1")), border=1, ln=True)
+    pdf.set_font(FUENTE, "B", 7.6)
+    pdf.cell(40, h_pr, "TAP Asociado:", border=1)
+    pdf.set_font(FUENTE, "", 7.6)
+    pdf.cell(150, h_pr, txt(ultimo.get("TAP Asociado", "TAP 1")), border=1, ln=True)
 
     # TTR con Diagnóstico
-    pdf.set_font(FUENTE, "B", 7.5)
-    pdf.cell(190, 4.2, txt=txt(" Razón de Transformación (TTR - Tolerancia ≤ 0.5%)"), border=1, ln=True)
-    pdf.set_font(FUENTE, "", 6.8)
-    pdf.cell(22, 4.2, "Rel. Nominal", border=1, align="C")
-    pdf.cell(28, 4.2, "H1-H3 Med.", border=1, align="C")
-    pdf.cell(28, 4.2, "%Dif / Estado", border=1, align="C")
-    pdf.cell(28, 4.2, "H2-H1 Med.", border=1, align="C")
-    pdf.cell(28, 4.2, "%Dif / Estado", border=1, align="C")
-    pdf.cell(28, 4.2, "H3-H2 Med.", border=1, align="C")
-    pdf.cell(28, 4.2, "%Dif / Estado", border=1, align="C", ln=True)
+    pdf.set_font(FUENTE, "B", 7.6)
+    pdf.cell(190, h_pr, txt=txt(" Razón de Transformación (TTR - Tolerancia ≤ 0.5%)"), border=1, ln=True)
+    pdf.set_font(FUENTE, "", 6.9)
+    pdf.cell(22, h_pr, "Rel. Nominal", border=1, align="C")
+    pdf.cell(28, h_pr, "H1-H3 Med.", border=1, align="C")
+    pdf.cell(28, h_pr, "%Dif / Estado", border=1, align="C")
+    pdf.cell(28, h_pr, "H2-H1 Med.", border=1, align="C")
+    pdf.cell(28, h_pr, "%Dif / Estado", border=1, align="C")
+    pdf.cell(28, h_pr, "H3-H2 Med.", border=1, align="C")
+    pdf.cell(28, h_pr, "%Dif / Estado", border=1, align="C", ln=True)
 
-    pdf.cell(22, 4.2, str(ultimo.get("Rel Nominal", "")), border=1, align="C")
-    pdf.cell(28, 4.2, str(ultimo.get("TTR H1-H3", "")), border=1, align="C")
-    pdf.cell(28, 4.2, txt(f"{ultimo.get('Dif % H1-H3', '')}% ({ultimo.get('Est TTR H1-H3', '')})"), border=1, align="C")
-    pdf.cell(28, 4.2, str(ultimo.get("TTR H2-H1", "")), border=1, align="C")
-    pdf.cell(28, 4.2, txt(f"{ultimo.get('Dif % H2-H1', '')}% ({ultimo.get('Est TTR H2-H1', '')})"), border=1, align="C")
-    pdf.cell(28, 4.2, str(ultimo.get("TTR H3-H2", "")), border=1, align="C")
-    pdf.cell(28, 4.2, txt(f"{ultimo.get('Dif % H3-H2', '')}% ({ultimo.get('Est TTR H3-H2', '')})"), border=1, align="C", ln=True)
-    pdf.ln(1.3)
+    pdf.cell(22, h_pr, str(ultimo.get("Rel Nominal", "")), border=1, align="C")
+    pdf.cell(28, h_pr, str(ultimo.get("TTR H1-H3", "")), border=1, align="C")
+    pdf.cell(28, h_pr, txt(f"{ultimo.get('Dif % H1-H3', '')}% ({ultimo.get('Est TTR H1-H3', '')})"), border=1, align="C")
+    pdf.cell(28, h_pr, str(ultimo.get("TTR H2-H1", "")), border=1, align="C")
+    pdf.cell(28, h_pr, txt(f"{ultimo.get('Dif % H2-H1', '')}% ({ultimo.get('Est TTR H2-H1', '')})"), border=1, align="C")
+    pdf.cell(28, h_pr, str(ultimo.get("TTR H3-H2", "")), border=1, align="C")
+    pdf.cell(28, h_pr, txt(f"{ultimo.get('Dif % H3-H2', '')}% ({ultimo.get('Est TTR H3-H2', '')})"), border=1, align="C", ln=True)
+    pdf.ln(SALTO_SUBSECCION)
 
     # Resistencias con unidad seleccionada (µΩ a GΩ)
     u_at = ultimo.get("Unidad AT", "mΩ")
     u_bt = ultimo.get("Unidad BT", "mΩ")
-    pdf.set_font(FUENTE, "B", 7.5)
-    pdf.cell(190, 4.2, txt=" Resistencia de los Enrollados (Microhmetro)", border=1, ln=True)
-    pdf.set_font(FUENTE, "", 7.3)
-    pdf.cell(47, 4.2, txt(f"AT H1-H3: {ultimo.get('Res AT H1-H3', '')} {u_at}"), border=1)
-    pdf.cell(47, 4.2, txt(f"AT H2-H1: {ultimo.get('Res AT H2-H1', '')} {u_at}"), border=1)
-    pdf.cell(48, 4.2, txt(f"AT H3-H2: {ultimo.get('Res AT H3-H2', '')} {u_at}"), border=1)
-    pdf.cell(48, 4.2, txt(f"Rm a 75°C: {ultimo.get('Res AT 75C', '')} {u_at}"), border=1, ln=True)
+    pdf.set_font(FUENTE, "B", 7.6)
+    pdf.cell(190, h_pr, txt=" Resistencia de los Enrollados (Microhmetro)", border=1, ln=True)
+    pdf.set_font(FUENTE, "", 7.4)
+    pdf.cell(47, h_pr, txt(f"AT H1-H3: {ultimo.get('Res AT H1-H3', '')} {u_at}"), border=1)
+    pdf.cell(47, h_pr, txt(f"AT H2-H1: {ultimo.get('Res AT H2-H1', '')} {u_at}"), border=1)
+    pdf.cell(48, h_pr, txt(f"AT H3-H2: {ultimo.get('Res AT H3-H2', '')} {u_at}"), border=1)
+    pdf.cell(48, h_pr, txt(f"Rm a 75°C: {ultimo.get('Res AT 75C', '')} {u_at}"), border=1, ln=True)
 
-    pdf.cell(63, 4.2, txt(f"BT X1-X0: {ultimo.get('Res BT X1-X0', '')} {u_bt}"), border=1)
-    pdf.cell(63, 4.2, txt(f"BT X2-X0: {ultimo.get('Res BT X2-X0', '')} {u_bt}"), border=1)
-    pdf.cell(64, 4.2, txt(f"BT X3-X0: {ultimo.get('Res BT X3-X0', '')} {u_bt}"), border=1, ln=True)
-    pdf.ln(1.3)
+    pdf.cell(63, h_pr, txt(f"BT X1-X0: {ultimo.get('Res BT X1-X0', '')} {u_bt}"), border=1)
+    pdf.cell(63, h_pr, txt(f"BT X2-X0: {ultimo.get('Res BT X2-X0', '')} {u_bt}"), border=1)
+    pdf.cell(64, h_pr, txt(f"BT X3-X0: {ultimo.get('Res BT X3-X0', '')} {u_bt}"), border=1, ln=True)
+    pdf.ln(SALTO_SUBSECCION)
 
     # Aislación DAR con unidad seleccionada (µΩ a GΩ)
     u_ais = ultimo.get("Unidad Aislacion", "GΩ")
-    pdf.set_font(FUENTE, "B", 7.5)
-    pdf.cell(190, 4.2, txt=txt(f" Aislación (Megohmetro en {u_ais} - DAR <1 Deficiente | 1-1.4 Aceptable | >1.4 Excelente)"), border=1, ln=True)
-    pdf.set_font(FUENTE, "", 7.3)
-    pdf.cell(45, 4.2, "Circuito", border=1)
-    pdf.cell(35, 4.2, "Inicial (30 s)", border=1, align="C")
-    pdf.cell(35, 4.2, "Final (60 s)", border=1, align="C")
-    pdf.cell(30, 4.2, "Índice DAR", border=1, align="C")
-    pdf.cell(45, 4.2, "Condición Aislamiento", border=1, align="C", ln=True)
+    pdf.set_font(FUENTE, "B", 7.6)
+    pdf.cell(190, h_pr, txt=txt(f" Aislación (Megohmetro en {u_ais} - DAR <1 Deficiente | 1-1.4 Aceptable | >1.4 Excelente)"), border=1, ln=True)
+    pdf.set_font(FUENTE, "", 7.4)
+    pdf.cell(45, h_pr, "Circuito", border=1)
+    pdf.cell(35, h_pr, "Inicial (30 s)", border=1, align="C")
+    pdf.cell(35, h_pr, "Final (60 s)", border=1, align="C")
+    pdf.cell(30, h_pr, "Índice DAR", border=1, align="C")
+    pdf.cell(45, h_pr, "Condición Aislamiento", border=1, align="C", ln=True)
 
     for circuito, p30, p60, pdar, pest in [
         ("AT - BT (5 kV)", "AT-BT 30s", "AT-BT 60s", "DAR AT-BT", "Estado DAR AT-BT"),
@@ -671,26 +702,26 @@ if os.path.exists(ARCHIVO_CSV):
         ("BT - M (500 V)", "BT-M 30s", "BT-M 60s", "DAR BT-M", "Estado DAR BT-M"),
     ]:
         pdf.set_text_color(0, 0, 0)
-        pdf.cell(45, 4.2, circuito, border=1)
-        pdf.cell(35, 4.2, txt(f"{ultimo.get(p30, '')} {u_ais}"), border=1, align="C")
-        pdf.cell(35, 4.2, txt(f"{ultimo.get(p60, '')} {u_ais}"), border=1, align="C")
-        pdf.cell(30, 4.2, str(ultimo.get(pdar, "")), border=1, align="C")
+        pdf.cell(45, h_pr, circuito, border=1)
+        pdf.cell(35, h_pr, txt(f"{ultimo.get(p30, '')} {u_ais}"), border=1, align="C")
+        pdf.cell(35, h_pr, txt(f"{ultimo.get(p60, '')} {u_ais}"), border=1, align="C")
+        pdf.cell(30, h_pr, str(ultimo.get(pdar, "")), border=1, align="C")
 
         estado_txt = txt(ultimo.get(pest, ""))
         if estado_txt == "Deficiente":
             pdf.set_text_color(200, 0, 0)
         else:
             pdf.set_text_color(0, 130, 0)
-        pdf.set_font(FUENTE, "B", 7.3)
-        pdf.cell(45, 4.2, estado_txt, border=1, align="C", ln=True)
-        pdf.set_font(FUENTE, "", 7.3)
+        pdf.set_font(FUENTE, "B", 7.4)
+        pdf.cell(45, h_pr, estado_txt, border=1, align="C", ln=True)
+        pdf.set_font(FUENTE, "", 7.4)
         pdf.set_text_color(0, 0, 0)
-    pdf.ln(1.8)
+    pdf.ln(SALTO_SECCION)
 
     # 3. INSPECCIÓN VISUAL
     pdf.set_font(FUENTE, "B", 8.5)
-    pdf.cell(190, 5, txt=" 3. INSPECCIÓN VISUAL", border=1, ln=True, fill=True)
-    pdf.set_font(FUENTE, "", 7.3)
+    pdf.cell(190, ALTO_TITULO, txt=" 3. INSPECCIÓN VISUAL", border=1, ln=True, fill=True)
+    pdf.set_font(FUENTE, "", 7.4)
 
     insp_items = [
         ("Pintura", "Pintura", "Válvula de drenaje", "Válvula Drenaje"),
@@ -701,24 +732,29 @@ if os.path.exists(ARCHIVO_CSV):
         ("Indicador de Nivel", "Indicador Nivel", "Flanges", "Flanges"),
     ]
     for l1, k1, l2, k2 in insp_items:
-        pdf.cell(35, 4.1, txt(l1), border=1)
-        pdf.cell(60, 4.1, txt(ultimo.get(k1, "")), border=1)
-        pdf.cell(35, 4.1, txt(l2), border=1)
-        pdf.cell(60, 4.1, txt(ultimo.get(k2, "")), border=1, ln=True)
-    pdf.ln(1.8)
+        pdf.cell(35, 4.4, txt(l1), border=1)
+        pdf.cell(60, 4.4, txt(ultimo.get(k1, "")), border=1)
+        pdf.cell(35, 4.4, txt(l2), border=1)
+        pdf.cell(60, 4.4, txt(ultimo.get(k2, "")), border=1, ln=True)
+    pdf.ln(SALTO_SECCION)
 
-    # 4. OBSERVACIONES GENERALES (Hasta 5 en lista vertical; más de 5 en dos columnas sincronizadas)
+    # 4. OBSERVACIONES GENERALES (Caja con altura mínima y alineación limpia a la izquierda)
     pdf.set_font(FUENTE, "B", 8.5)
-    pdf.cell(190, 5, txt=" 4. OBSERVACIONES GENERALES", border=1, ln=True, fill=True)
-    pdf.set_font(FUENTE, "", 7.2)
+    pdf.cell(190, ALTO_TITULO, txt=" 4. OBSERVACIONES GENERALES", border=1, ln=True, fill=True)
+    pdf.set_font(FUENTE, "", 7.3)
     obs_gen_raw = str(ultimo.get("Observaciones Generales", ""))
+    y_obs_gen = pdf.get_y()
 
     if obs_gen_raw and obs_gen_raw != "nan" and obs_gen_raw.strip():
         items_obs = [o.strip() for o in obs_gen_raw.split("|") if o.strip()]
 
         if len(items_obs) <= 5:
             texto_obs_gen = "\n".join([f"- {it}" for it in items_obs])
-            pdf.multi_cell(190, 3.5, txt(texto_obs_gen), border=1)
+            pdf.set_xy(11, y_obs_gen + 1.0)
+            pdf.multi_cell(188, 3.8, txt(texto_obs_gen), border=0, align="L")
+            h_gen = max(pdf.get_y() - y_obs_gen + 1.0, 13.0)
+            pdf.rect(10, y_obs_gen, 190, h_gen)
+            pdf.set_y(y_obs_gen + h_gen)
         else:
             primera_mitad = items_obs[:5]
             segunda_mitad = items_obs[5:]
@@ -726,59 +762,76 @@ if os.path.exists(ARCHIVO_CSV):
             col_izq = "\n".join([f"- {it}" for it in primera_mitad])
             col_der = "\n".join([f"- {it}" for it in segunda_mitad])
 
-            y_inicio = pdf.get_y()
-            pdf.multi_cell(95, 3.5, txt(col_izq), border=1)
+            pdf.set_xy(11, y_obs_gen + 1.0)
+            pdf.multi_cell(93, 3.8, txt(col_izq), border=0, align="L")
             y_fin_izq = pdf.get_y()
 
-            pdf.set_xy(105, y_inicio)
-            pdf.multi_cell(95, 3.5, txt(col_der), border=1)
+            pdf.set_xy(106, y_obs_gen + 1.0)
+            pdf.multi_cell(93, 3.8, txt(col_der), border=0, align="L")
             y_fin_der = pdf.get_y()
 
-            # Asegura que el cursor baje hasta la columna más alta para no solapar la siguiente sección
-            pdf.set_y(max(y_fin_izq, y_fin_der))
+            h_gen = max(max(y_fin_izq, y_fin_der) - y_obs_gen + 1.0, 13.0)
+            pdf.rect(10, y_obs_gen, 95, h_gen)
+            pdf.rect(105, y_obs_gen, 95, h_gen)
+            pdf.set_y(y_obs_gen + h_gen)
     else:
-        pdf.multi_cell(190, 3.5, txt("Sin observaciones generales seleccionadas."), border=1)
+        pdf.set_xy(11, y_obs_gen + 1.0)
+        pdf.multi_cell(188, 3.8, txt("Sin observaciones generales seleccionadas."), border=0, align="L")
+        h_gen = 13.0
+        pdf.rect(10, y_obs_gen, 190, h_gen)
+        pdf.set_y(y_obs_gen + h_gen)
 
-    pdf.ln(1.5)
+    pdf.ln(SALTO_SECCION)
 
-    # 5. OBSERVACIONES ESPECÍFICAS
+    # 5. OBSERVACIONES ESPECÍFICAS (Alineación izquierda para evitar espaciado estirado)
     pdf.set_font(FUENTE, "B", 8.5)
-    pdf.cell(190, 5, txt=" 5. OBSERVACIONES ESPECÍFICAS", border=1, ln=True, fill=True)
-    pdf.set_font(FUENTE, "", 7.2)
+    pdf.cell(190, ALTO_TITULO, txt=" 5. OBSERVACIONES ESPECÍFICAS", border=1, ln=True, fill=True)
+    pdf.set_font(FUENTE, "", 7.3)
     obs_esp_raw = str(ultimo.get("Observaciones Especificas", ""))
     if not obs_esp_raw or obs_esp_raw == "nan" or not obs_esp_raw.strip():
         obs_esp_raw = "Sin observaciones específicas."
-    pdf.multi_cell(190, 3.5, txt(obs_esp_raw), border=1)
-    pdf.ln(1.8)
+
+    y_obs_esp = pdf.get_y()
+    pdf.set_xy(11, y_obs_esp + 1.0)
+    pdf.multi_cell(188, 3.8, txt(obs_esp_raw), border=0, align="L")
+    h_esp = max(pdf.get_y() - y_obs_esp + 1.0, 12.0)
+    pdf.rect(10, y_obs_esp, 190, h_esp)
+    pdf.set_y(y_obs_esp + h_esp)
+    pdf.ln(SALTO_SECCION)
 
     # 6. CALIFICACIÓN Y DESTINO
-    pdf.set_font(FUENTE, "B", 7.3)
-    pdf.cell(63, 4.4, "Calificación definitiva:", border=1, fill=True)
-    pdf.cell(63, 4.4, "Status de usuario para destino:", border=1, fill=True)
-    pdf.cell(64, 4.4, "Tipo de Mantenimiento requerido:", border=1, fill=True, ln=True)
+    pdf.set_font(FUENTE, "B", 7.4)
+    pdf.cell(63, 4.8, "Calificación definitiva:", border=1, fill=True)
+    pdf.cell(63, 4.8, "Status de usuario para destino:", border=1, fill=True)
+    pdf.cell(64, 4.8, "Tipo de Mantenimiento requerido:", border=1, fill=True, ln=True)
 
-    pdf.set_font(FUENTE, "", 7.2)
-    pdf.cell(63, 4.1, f"Reutilizable (REUT): [{ultimo.get('REUT', ' ')}]", border=1)
-    pdf.cell(63, 4.1, f"Baja por falla (BFAL): [{ultimo.get('BFAL', ' ')}]", border=1)
-    pdf.cell(64, 4.1, f"Mant. correctivo mayor (MCM): [{ultimo.get('MCM', ' ')}]", border=1, ln=True)
+    pdf.set_font(FUENTE, "", 7.3)
+    h_cal = 4.4
+    pdf.cell(63, h_cal, f"Reutilizable (REUT): [{ultimo.get('REUT', ' ')}]", border=1)
+    pdf.cell(63, h_cal, f"Baja por falla (BFAL): [{ultimo.get('BFAL', ' ')}]", border=1)
+    pdf.cell(64, h_cal, f"Mant. correctivo mayor (MCM): [{ultimo.get('MCM', ' ')}]", border=1, ln=True)
 
-    pdf.cell(63, 4.1, f"Mantención Taller (MANT): [{ultimo.get('MANT', ' ')}]", border=1)
-    pdf.cell(63, 4.1, f"Baja obsolescencia (BOBS): [{ultimo.get('BOBS', ' ')}]", border=1)
-    pdf.cell(64, 4.1, f"Mant. preventivo básico (MPB): [{ultimo.get('MPB', ' ')}]", border=1, ln=True)
+    pdf.cell(63, h_cal, f"Mantención Taller (MANT): [{ultimo.get('MANT', ' ')}]", border=1)
+    pdf.cell(63, h_cal, f"Baja obsolescencia (BOBS): [{ultimo.get('BOBS', ' ')}]", border=1)
+    pdf.cell(64, h_cal, f"Mant. preventivo básico (MPB): [{ultimo.get('MPB', ' ')}]", border=1, ln=True)
 
-    pdf.cell(63, 4.1, f"Baja (MALO): [{ultimo.get('MALO', ' ')}]", border=1)
-    pdf.cell(63, 4.1, f"Baja por robo (BROB): [{ultimo.get('BROB', ' ')}]", border=1)
-    pdf.cell(64, 4.1, f"No aplica (NA): [{ultimo.get('NA', ' ')}]", border=1, ln=True)
+    pdf.cell(63, h_cal, f"Baja (MALO): [{ultimo.get('MALO', ' ')}]", border=1)
+    pdf.cell(63, h_cal, f"Baja por robo (BROB): [{ultimo.get('BROB', ' ')}]", border=1)
+    pdf.cell(64, h_cal, f"No aplica (NA): [{ultimo.get('NA', ' ')}]", border=1, ln=True)
 
-    pdf.cell(63, 4.1, "", border=1)
-    pdf.cell(63, 4.1, f"Para reparación (REPA): [{ultimo.get('REPA', ' ')}]", border=1)
-    pdf.cell(64, 4.1, f"Instalable (INST): [{ultimo.get('INST', ' ')}]", border=1, ln=True)
+    pdf.cell(63, h_cal, "", border=1)
+    pdf.cell(63, h_cal, f"Para reparación (REPA): [{ultimo.get('REPA', ' ')}]", border=1)
+    pdf.cell(64, h_cal, f"Instalable (INST): [{ultimo.get('INST', ' ')}]", border=1, ln=True)
 
-    # 7. BLOQUE DE FIRMAS FIJAS, PIE DOCUMENTAL Y CONTACTO (Anclado proporcionalmente sobre el footer)
-    if pdf.get_y() < 240:
-        pdf.set_y(240)
+    # 7. BLOQUE DE FIRMAS FIJAS, PIE DOCUMENTAL Y CONTACTO
+    # Altura aproximada del bloque inferior = 39.5 mm; footer inicia en Y=286 mm
+    if pdf.get_y() + 41.5 > 285:
+        pdf.add_page()
+        pdf.set_y(243)
+    elif pdf.get_y() < 243:
+        pdf.set_y(243)
     else:
-        pdf.ln(2)
+        pdf.ln(2.5)
 
     y_firma = pdf.get_y()
 
@@ -786,34 +839,34 @@ if os.path.exists(ARCHIVO_CSV):
     firma_obra_procesada = procesar_firma(RUTA_FIRMA_OBRA)
 
     if firma_sec_procesada:
-        pdf.image(firma_sec_procesada, x=36, y=y_firma, w=34, h=15)
+        pdf.image(firma_sec_procesada, x=36, y=y_firma, w=34, h=15.5)
 
     if firma_obra_procesada:
-        pdf.image(firma_obra_procesada, x=131, y=y_firma, w=38, h=15)
+        pdf.image(firma_obra_procesada, x=131, y=y_firma, w=38, h=15.5)
 
-    pdf.ln(16)
+    pdf.ln(16.5)
     pdf.set_font(FUENTE, "B", 7.8)
     pdf.cell(95, 3.6, txt="Ingeniero Eléctrico Aut. SEC, clase A", align="C")
     pdf.cell(95, 3.6, txt="Ingeniero a Cargo de la Obra - SVF", align="C", ln=True)
     pdf.set_font(FUENTE, "", 7.3)
     pdf.cell(95, 3.6, txt="RUT: 10.865.479-1", align="C")
     pdf.cell(95, 3.6, txt="SVF INGENIERÍA ELECT. E INDUST.", align="C", ln=True)
-    pdf.ln(1.8)
+    pdf.ln(2.0)
 
     pdf.set_font(FUENTE, "", 6.8)
-    pdf.cell(95, 4.0, "ELABORADO POR: Sr. Santiago Vásquez Fuentealba", border=1)
-    pdf.cell(30, 4.0, "DPTO.: ELECT/PREV.", border=1)
-    pdf.cell(65, 4.0, txt(f"APLICABLE A: {str(ultimo.get('Cliente', ''))[:28]}"), border=1, ln=True)
-    pdf.cell(95, 4.0, "REVISADO / APROBADO: SVF INGENIERÍA ELÉCTRICA", border=1)
-    pdf.cell(30, 4.0, "REV.: 4", border=1)
-    pdf.cell(65, 4.0, txt(f"FECHA: {ultimo.get('Fecha', '')}"), border=1, ln=True)
+    pdf.cell(95, 4.1, "ELABORADO POR: Sr. Santiago Vásquez Fuentealba", border=1)
+    pdf.cell(30, 4.1, "DPTO.: ELECT/PREV.", border=1)
+    pdf.cell(65, 4.1, txt(f"APLICABLE A: {str(ultimo.get('Cliente', ''))[:28]}"), border=1, ln=True)
+    pdf.cell(95, 4.1, "REVISADO / APROBADO: SVF INGENIERÍA ELÉCTRICA", border=1)
+    pdf.cell(30, 4.1, "REV.: 4", border=1)
+    pdf.cell(65, 4.1, txt(f"FECHA: {ultimo.get('Fecha', '')}"), border=1, ln=True)
 
     pdf.set_fill_color(*COLOR_FONDO_AZUL)
     pdf.set_text_color(*COLOR_TEXTO_NAVY)
     pdf.set_font(FUENTE, "B", 7.8)
     pdf.cell(
         190,
-        5.2,
+        5.3,
         txt="Contacto: celular: +56994409694  |  email: svasquez@svfingenieria.cl  |  www.svfingenieria.cl",
         border=1,
         ln=True,
@@ -877,9 +930,9 @@ if os.path.exists(ARCHIVO_CSV):
 
                 pdf.image(ruta_f, x=x_actual + 5, y=y_fila_actual + 6.5, w=80, h=52)
 
-                pdf.set_xy(x_actual + 1, y_fila_actual + 60)
+                pdf.set_xy(x_actual + 1.5, y_fila_actual + 60)
                 pdf.set_font(FUENTE, "", 7)
-                pdf.multi_cell(88, 3.5, txt(f"Obs: {comentario_actual}")[:115])
+                pdf.multi_cell(87, 3.5, txt(f"Obs: {comentario_actual}")[:115], align="L")
 
     pdf_bytes = bytes(pdf.output())
 
