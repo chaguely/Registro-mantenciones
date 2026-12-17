@@ -144,7 +144,6 @@ ttr_cols = st.columns(3)
 v1_input = ttr_cols[0].number_input("Tensión Primaria V1 (V)", value=13200.0, step=10.0, format="%.0f")
 v2_input = ttr_cols[1].number_input("Tensión Secundaria V2 (V)", value=400.0, step=1.0, format="%.0f")
 
-# Cálculo de relación nominal (transformador Dyn: V1 * sqrt(3) / V2)
 rel_nominal = round((v1_input * math.sqrt(3)) / v2_input, 3) if v2_input > 0 else 0.0
 ttr_cols[2].metric("Relación Nominal Calculada", f"{rel_nominal:.3f}")
 
@@ -160,7 +159,6 @@ if rel_nominal > 0:
 else:
     dif_h1_h3, dif_h2_h1, dif_h3_h2 = 0.0, 0.0, 0.0
 
-# Condicionante TTR: |Dif %| > 0.5 -> "Revisar TAP", de lo contrario -> "Aceptable"
 est_ttr_h1_h3 = "Revisar TAP" if abs(dif_h1_h3) > 0.5 else "Aceptable"
 est_ttr_h2_h1 = "Revisar TAP" if abs(dif_h2_h1) > 0.5 else "Aceptable"
 est_ttr_h3_h2 = "Revisar TAP" if abs(dif_h3_h2) > 0.5 else "Aceptable"
@@ -176,16 +174,16 @@ st.markdown("---")
 
 # Resistencia de los Enrollados con selector de unidad
 st.markdown("**Resistencia de los Enrollados (Microhmetro)**")
-unidades_medida = ["Ohm", "mOhm", "uOhm"]
+unidades_resistencia = ["Ohm", "mOhm", "uOhm"]
 
 res_at_cols = st.columns(4)
-unidad_at = res_at_cols[0].selectbox("Unidad AT", unidades_medida, index=1)
+unidad_at = res_at_cols[0].selectbox("Unidad AT", unidades_resistencia, index=1, key="u_res_at")
 res_h1_h3 = res_at_cols[1].number_input(f"AT H1-H3 ({unidad_at})", value=0.000, step=0.001, format="%.3f")
 res_h2_h1 = res_at_cols[2].number_input(f"AT H2-H1 ({unidad_at})", value=0.000, step=0.001, format="%.3f")
 res_h3_h2 = res_at_cols[3].number_input(f"AT H3-H2 ({unidad_at})", value=0.000, step=0.001, format="%.3f")
 
 res_bt_cols = st.columns(4)
-unidad_bt = res_bt_cols[0].selectbox("Unidad BT", unidades_medida, index=1)
+unidad_bt = res_bt_cols[0].selectbox("Unidad BT", unidades_resistencia, index=1, key="u_res_bt")
 res_x1_x0 = res_bt_cols[1].number_input(f"BT X1-X0 ({unidad_bt})", value=0.000, step=0.001, format="%.3f")
 res_x2_x0 = res_bt_cols[2].number_input(f"BT X2-X0 ({unidad_bt})", value=0.000, step=0.001, format="%.3f")
 res_x3_x0 = res_bt_cols[3].number_input(f"BT X3-X0 ({unidad_bt})", value=0.000, step=0.001, format="%.3f")
@@ -194,7 +192,7 @@ st.markdown("---")
 
 # Aislación (Megohmetro - Test DAR en tiempo real)
 st.markdown("**Aislación (Megohmetro - Test DAR = Lectura 60s / Lectura 30s)**")
-
+unidades_aislacion = ["MOhm", "GOhm"]
 
 def evaluar_dar(valor_dar):
     if valor_dar < 1.0:
@@ -204,29 +202,29 @@ def evaluar_dar(valor_dar):
     else:
         return "Excelente", "normal"
 
+ais_cols = st.columns(4)
+unidad_ais = ais_cols[0].selectbox("Unidad Aislamiento", unidades_aislacion, index=1)
 
-ais_cols = st.columns(3)
-
-with ais_cols[0]:
+with ais_cols[1]:
     st.caption("AT - BT (5 kV)")
-    dar_at_bt_30 = st.number_input("AT-BT Inicial 30s (GOhm)", value=0.00, step=0.01, format="%.2f")
-    dar_at_bt_60 = st.number_input("AT-BT Final 60s (GOhm)", value=0.00, step=0.01, format="%.2f")
+    dar_at_bt_30 = st.number_input(f"AT-BT Inicial 30s ({unidad_ais})", value=0.00, step=0.01, format="%.2f")
+    dar_at_bt_60 = st.number_input(f"AT-BT Final 60s ({unidad_ais})", value=0.00, step=0.01, format="%.2f")
     dar_at_bt = round(dar_at_bt_60 / dar_at_bt_30, 2) if dar_at_bt_30 > 0 else 0.0
     cond_dar_at_bt, color_at_bt = evaluar_dar(dar_at_bt)
     st.metric("DAR AT-BT", f"{dar_at_bt:.2f}", delta=cond_dar_at_bt, delta_color=color_at_bt)
 
-with ais_cols[1]:
+with ais_cols[2]:
     st.caption("AT - M (5 kV)")
-    dar_at_m_30 = st.number_input("AT-M Inicial 30s (GOhm)", value=0.00, step=0.01, format="%.2f")
-    dar_at_m_60 = st.number_input("AT-M Final 60s (GOhm)", value=0.00, step=0.01, format="%.2f")
+    dar_at_m_30 = st.number_input(f"AT-M Inicial 30s ({unidad_ais})", value=0.00, step=0.01, format="%.2f")
+    dar_at_m_60 = st.number_input(f"AT-M Final 60s ({unidad_ais})", value=0.00, step=0.01, format="%.2f")
     dar_at_m = round(dar_at_m_60 / dar_at_m_30, 2) if dar_at_m_30 > 0 else 0.0
     cond_dar_at_m, color_at_m = evaluar_dar(dar_at_m)
     st.metric("DAR AT-M", f"{dar_at_m:.2f}", delta=cond_dar_at_m, delta_color=color_at_m)
 
-with ais_cols[2]:
+with ais_cols[3]:
     st.caption("BT - M (500 V)")
-    dar_bt_m_30 = st.number_input("BT-M Inicial 30s (GOhm)", value=0.00, step=0.01, format="%.2f")
-    dar_bt_m_60 = st.number_input("BT-M Final 60s (GOhm)", value=0.00, step=0.01, format="%.2f")
+    dar_bt_m_30 = st.number_input(f"BT-M Inicial 30s ({unidad_ais})", value=0.00, step=0.01, format="%.2f")
+    dar_bt_m_60 = st.number_input(f"BT-M Final 60s ({unidad_ais})", value=0.00, step=0.01, format="%.2f")
     dar_bt_m = round(dar_bt_m_60 / dar_bt_m_30, 2) if dar_bt_m_30 > 0 else 0.0
     cond_dar_bt_m, color_dar_bt_m = evaluar_dar(dar_bt_m)
     st.metric("DAR BT-M", f"{dar_bt_m:.2f}", delta=cond_dar_bt_m, delta_color=color_dar_bt_m)
@@ -389,6 +387,7 @@ if st.button("Guardar Registro", type="primary", use_container_width=True):
         "Res BT X1-X0": res_x1_x0,
         "Res BT X2-X0": res_x2_x0,
         "Res BT X3-X0": res_x3_x0,
+        "Unidad Aislacion": unidad_ais,
         "AT-BT 30s": dar_at_bt_30,
         "AT-BT 60s": dar_at_bt_60,
         "DAR AT-BT": dar_at_bt,
@@ -602,9 +601,10 @@ if os.path.exists(ARCHIVO_CSV):
     pdf.cell(64, 4.3, f"BT X3-X0: {ultimo.get('Res BT X3-X0', '')} {u_bt}", border=1, ln=True)
     pdf.ln(1.5)
 
-    # Aislación DAR
+    # Aislación DAR con unidad seleccionada
+    u_ais = ultimo.get("Unidad Aislacion", "GOhm")
     pdf.set_font("Arial", "B", 7.5)
-    pdf.cell(190, 4.3, txt=" Aislacion (Megohmetro - DAR <1 Deficiente | 1-1.4 Aceptable | >1.4 Excelente)", border=1, ln=True)
+    pdf.cell(190, 4.3, txt=f" Aislacion (Megohmetro en {u_ais} - DAR <1 Deficiente | 1-1.4 Aceptable | >1.4 Excelente)", border=1, ln=True)
     pdf.set_font("Arial", "", 7.5)
     pdf.cell(45, 4.3, "Circuito", border=1)
     pdf.cell(35, 4.3, "Inicial (30 s)", border=1, align="C")
@@ -619,8 +619,8 @@ if os.path.exists(ARCHIVO_CSV):
     ]:
         pdf.set_text_color(0, 0, 0)
         pdf.cell(45, 4.3, circuito, border=1)
-        pdf.cell(35, 4.3, f"{ultimo.get(p30, '')} GOhm", border=1, align="C")
-        pdf.cell(35, 4.3, f"{ultimo.get(p60, '')} GOhm", border=1, align="C")
+        pdf.cell(35, 4.3, f"{ultimo.get(p30, '')} {u_ais}", border=1, align="C")
+        pdf.cell(35, 4.3, f"{ultimo.get(p60, '')} {u_ais}", border=1, align="C")
         pdf.cell(30, 4.3, str(ultimo.get(pdar, "")), border=1, align="C")
 
         estado_txt = limpiar_texto(ultimo.get(pest, ""))
@@ -654,7 +654,7 @@ if os.path.exists(ARCHIVO_CSV):
         pdf.cell(60, 4.3, limpiar_texto(ultimo.get(k2, "")), border=1, ln=True)
     pdf.ln(1.8)
 
-    # 4. OBSERVACIONES GENERALES (Lista con hasta 5 vertical, resto hacia el lado)
+    # 4. OBSERVACIONES GENERALES
     pdf.set_font("Arial", "B", 8.5)
     pdf.cell(190, 5, txt=" 4. OBSERVACIONES GENERALES", border=1, ln=True, fill=True)
     pdf.set_font("Arial", "", 7.5)
@@ -764,9 +764,7 @@ if os.path.exists(ARCHIVO_CSV):
     )
     pdf.set_text_color(0, 0, 0)
 
-    # ==========================================================
-    # 8. PÁGINA 2: ANEXO FOTOGRÁFICO NUMERADO CON COMENTARIOS
-    # ==========================================================
+    # 8. PÁGINA 2: ANEXO FOTOGRÁFICO
     rutas_fotos_str = str(ultimo.get("Rutas Fotos", ""))
     comentarios_fotos_raw = str(ultimo.get("Comentarios Fotos", ""))
     if rutas_fotos_str and rutas_fotos_str != "nan":
