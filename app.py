@@ -8,9 +8,7 @@ import pandas as pd
 import streamlit as st
 
 # Configuración inicial de la aplicación
-st.set_page_config(
-    page_title="Protocolo Transformadores - SVF", layout="wide"
-)
+st.set_page_config(page_title="Protocolo Transformadores - SVF", layout="wide")
 
 st.title("Protocolo de Medición y Diagnóstico")
 st.markdown("---")
@@ -138,8 +136,10 @@ with col4:
 c_lug1, c_lug2 = st.columns(2)
 with c_lug1:
     lugar_inspeccion = st.selectbox("Lugar de Inspección", ["Terreno", "Taller", "Almacen", "Contratista"])
+    tipo_instalacion = st.selectbox("Tipo de Instalación", ["Aérea", "Subterránea", "Bajo Techo"])
 with c_lug2:
     nivel_liquido = st.text_input("Nivel de Líquido", placeholder="Ej: Normal")
+    grupo_conexion = st.selectbox("Grupo de Conexión", ["Dyn1", "Dyn11"])
 
 st.markdown("---")
 
@@ -181,15 +181,23 @@ if faltantes:
 
 st.markdown("---")
 
+# Lógica condicional de etiquetas según grupo de conexión
+if grupo_conexion == "Dyn1":
+    label_at_1, label_at_2, label_at_3 = "AT H1-H3", "AT H2-H1", "AT H3-H2"
+    label_bt_1, label_bt_2, label_bt_3 = "BT X1-X0", "BT X2-X0", "BT X3-X0"
+    ttr_l1, ttr_l2, ttr_l3 = "H1-H3 / X1-X0", "H2-H1 / X2-X0", "H3-H2 / X3-X0"
+else:
+    label_at_1, label_at_2, label_at_3 = "AT 1U-1V", "AT 1V-1W", "AT 1W-1U"
+    label_bt_1, label_bt_2, label_bt_3 = "BT 2N-2U", "BT 2N-2V", "BT 2N-2W"
+    ttr_l1, ttr_l2, ttr_l3 = "1U-1V / 2N-2U", "1V-1W / 2N-2V", "1W-1U / 2N-2W"
+
 # ==========================================
 # 2. PRUEBAS ELÉCTRICAS (Cálculo en tiempo real)
 # ==========================================
 st.subheader("2. Pruebas Eléctricas")
 
-tap_seleccionado = st.selectbox("Seleccionar TAP Asociado", ["TAP 1", "TAP 2", "TAP 3", "TAP 4", "TAP 5"])
-
 # Razón de Transformación (TTR)
-st.markdown("**Razón de Transformación (TTR) - Tolerancia: Dif % ≤ 0.5%**")
+st.markdown(f"**Razón de Transformación (TTR - Tolerancia: Dif % ≤ 0.5% - {grupo_conexion})**")
 ttr_cols = st.columns(3)
 v1_input = ttr_cols[0].number_input("Tensión Primaria V1 (V)", value=13200.0, step=10.0, format="%.0f")
 v2_input = ttr_cols[1].number_input("Tensión Secundaria V2 (V)", value=400.0, step=1.0, format="%.0f")
@@ -198,26 +206,26 @@ rel_nominal = round((v1_input * math.sqrt(3)) / v2_input, 3) if v2_input > 0 els
 ttr_cols[2].metric("Relación Nominal Calculada", f"{rel_nominal:.3f}")
 
 ttr_med_cols = st.columns(3)
-h1_h3 = ttr_med_cols[0].number_input("H1-H3 Medido", value=0.000, step=0.001, format="%.3f")
-h2_h1 = ttr_med_cols[1].number_input("H2-H1 Medido", value=0.000, step=0.001, format="%.3f")
-h3_h2 = ttr_med_cols[2].number_input("H3-H2 Medido", value=0.000, step=0.001, format="%.3f")
+h1_med = ttr_med_cols[0].number_input(f"{ttr_l1} Medido", value=0.000, step=0.001, format="%.3f")
+h2_med = ttr_med_cols[1].number_input(f"{ttr_l2} Medido", value=0.000, step=0.001, format="%.3f")
+h3_med = ttr_med_cols[2].number_input(f"{ttr_l3} Medido", value=0.000, step=0.001, format="%.3f")
 
 if rel_nominal > 0:
-    dif_h1_h3 = round(((rel_nominal - h1_h3) / rel_nominal) * 100, 4)
-    dif_h2_h1 = round(((rel_nominal - h2_h1) / rel_nominal) * 100, 4)
-    dif_h3_h2 = round(((rel_nominal - h3_h2) / rel_nominal) * 100, 4)
+    dif_h1 = round(((rel_nominal - h1_med) / rel_nominal) * 100, 4)
+    dif_h2 = round(((rel_nominal - h2_med) / rel_nominal) * 100, 4)
+    dif_h3 = round(((rel_nominal - h3_med) / rel_nominal) * 100, 4)
 else:
-    dif_h1_h3, dif_h2_h1, dif_h3_h2 = 0.0, 0.0, 0.0
+    dif_h1, dif_h2, dif_h3 = 0.0, 0.0, 0.0
 
-est_ttr_h1_h3 = "Revisar TAP" if abs(dif_h1_h3) > 0.5 else "Aceptable"
-est_ttr_h2_h1 = "Revisar TAP" if abs(dif_h2_h1) > 0.5 else "Aceptable"
-est_ttr_h3_h2 = "Revisar TAP" if abs(dif_h3_h2) > 0.5 else "Aceptable"
+est_ttr_h1 = "Revisar TAP" if abs(dif_h1) > 0.5 else "Aceptable"
+est_ttr_h2 = "Revisar TAP" if abs(dif_h2) > 0.5 else "Aceptable"
+est_ttr_h3 = "Revisar TAP" if abs(dif_h3) > 0.5 else "Aceptable"
 
 st.write("**Fórmula de Diferencia %:** ((Rel. Nominal - Medido) / Rel. Nominal) * 100")
 st.info(
-    f"• H1-H3: (({rel_nominal} - {h1_h3}) / {rel_nominal}) * 100 = **{dif_h1_h3}%** → **{est_ttr_h1_h3}**\n"
-    f"• H2-H1: (({rel_nominal} - {h2_h1}) / {rel_nominal}) * 100 = **{dif_h2_h1}%** → **{est_ttr_h2_h1}**\n"
-    f"• H3-H2: (({rel_nominal} - {h3_h2}) / {rel_nominal}) * 100 = **{dif_h3_h2}%** → **{est_ttr_h3_h2}**"
+    f"• {ttr_l1}: (({rel_nominal} - {h1_med}) / {rel_nominal}) * 100 = **{dif_h1}%** → **{est_ttr_h1}**\n"
+    f"• {ttr_l2}: (({rel_nominal} - {h2_med}) / {rel_nominal}) * 100 = **{dif_h2}%** → **{est_ttr_h2}**\n"
+    f"• {ttr_l3}: (({rel_nominal} - {h3_med}) / {rel_nominal}) * 100 = **{dif_h3}%** → **{est_ttr_h3}**"
 )
 
 st.markdown("---")
@@ -227,15 +235,15 @@ st.markdown("**Resistencia de los Enrollados (Microhmetro)**")
 
 res_at_cols = st.columns(4)
 unidad_at = res_at_cols[0].selectbox("Unidad AT", UNIDADES_OHM, index=1, key="u_res_at")
-res_h1_h3 = res_at_cols[1].number_input(f"AT H1-H3 ({unidad_at})", value=0.000, step=0.001, format="%.3f")
-res_h2_h1 = res_at_cols[2].number_input(f"AT H2-H1 ({unidad_at})", value=0.000, step=0.001, format="%.3f")
-res_h3_h2 = res_at_cols[3].number_input(f"AT H3-H2 ({unidad_at})", value=0.000, step=0.001, format="%.3f")
+res_at_1 = res_at_cols[1].number_input(f"{label_at_1} ({unidad_at})", value=0.000, step=0.001, format="%.3f")
+res_at_2 = res_at_cols[2].number_input(f"{label_at_2} ({unidad_at})", value=0.000, step=0.001, format="%.3f")
+res_at_3 = res_at_cols[3].number_input(f"{label_at_3} ({unidad_at})", value=0.000, step=0.001, format="%.3f")
 
 res_bt_cols = st.columns(4)
 unidad_bt = res_bt_cols[0].selectbox("Unidad BT", UNIDADES_OHM, index=1, key="u_res_bt")
-res_x1_x0 = res_bt_cols[1].number_input(f"BT X1-X0 ({unidad_bt})", value=0.000, step=0.001, format="%.3f")
-res_x2_x0 = res_bt_cols[2].number_input(f"BT X2-X0 ({unidad_bt})", value=0.000, step=0.001, format="%.3f")
-res_x3_x0 = res_bt_cols[3].number_input(f"BT X3-X0 ({unidad_bt})", value=0.000, step=0.001, format="%.3f")
+res_bt_1 = res_bt_cols[1].number_input(f"{label_bt_1} ({unidad_bt})", value=0.000, step=0.001, format="%.3f")
+res_bt_2 = res_bt_cols[2].number_input(f"{label_bt_2} ({unidad_bt})", value=0.000, step=0.001, format="%.3f")
+res_bt_3 = res_bt_cols[3].number_input(f"{label_bt_3} ({unidad_bt})", value=0.000, step=0.001, format="%.3f")
 
 st.markdown("---")
 
@@ -377,7 +385,7 @@ st.markdown("---")
 # ==========================================
 st.subheader("6. Observaciones Específicas")
 observaciones_especificas = st.text_area(
-    "Ingrese manualmente observaciones específicas encontradas en terreno:",
+    "Ingrese manually observaciones específicas encontradas en terreno:",
     placeholder="Toque aquí para escribir hallazgos específicos con el teclado...",
     height=130,
 )
@@ -389,7 +397,7 @@ st.markdown("---")
 # ==========================================
 if st.button("Guardar Registro", type="primary", use_container_width=True):
     # Promedio AT corregido a 75 °C (constante cobre = 235)
-    prom_res_at = (res_h1_h3 + res_h2_h1 + res_h3_h2) / 3.0
+    prom_res_at = (res_at_1 + res_at_2 + res_at_3) / 3.0
     factor_temp = (235.0 + 75.0) / (235.0 + temp_ambiente)
     res_at_75 = round(prom_res_at * factor_temp, 4)
 
@@ -411,33 +419,34 @@ if st.button("Guardar Registro", type="primary", use_container_width=True):
         "Cliente": cliente,
         "ID Equipo": id_equipo,
         "N° Serie": n_serie,
+        "Tipo Instalacion": tipo_instalacion,
+        "Grupo Conexion": grupo_conexion,
         "Temp. Amb (°C)": temp_ambiente,
         "Humedad (%)": humedad,
         "Temp. Líquido (°C)": temp_liquido,
         "Lugar Inspección": lugar_inspeccion,
         "Nivel Líquido": nivel_liquido,
-        "TAP Asociado": tap_seleccionado,
         "V1 (V)": v1_input,
         "V2 (V)": v2_input,
         "Rel Nominal": rel_nominal,
-        "TTR H1-H3": h1_h3,
-        "TTR H2-H1": h2_h1,
-        "TTR H3-H2": h3_h2,
-        "Dif % H1-H3": dif_h1_h3,
-        "Dif % H2-H1": dif_h2_h1,
-        "Dif % H3-H2": dif_h3_h2,
-        "Est TTR H1-H3": est_ttr_h1_h3,
-        "Est TTR H2-H1": est_ttr_h2_h1,
-        "Est TTR H3-H2": est_ttr_h3_h2,
+        "TTR 1 Med": h1_med,
+        "TTR 2 Med": h2_med,
+        "TTR 3 Med": h3_med,
+        "Dif % 1": dif_h1,
+        "Dif % 2": dif_h2,
+        "Dif % 3": dif_h3,
+        "Est TTR 1": est_ttr_h1,
+        "Est TTR 2": est_ttr_h2,
+        "Est TTR 3": est_ttr_h3,
         "Unidad AT": unidad_at,
-        "Res AT H1-H3": res_h1_h3,
-        "Res AT H2-H1": res_h2_h1,
-        "Res AT H3-H2": res_h3_h2,
+        "Res AT 1": res_at_1,
+        "Res AT 2": res_at_2,
+        "Res AT 3": res_at_3,
         "Res AT 75C": res_at_75,
         "Unidad BT": unidad_bt,
-        "Res BT X1-X0": res_x1_x0,
-        "Res BT X2-X0": res_x2_x0,
-        "Res BT X3-X0": res_x3_x0,
+        "Res BT 1": res_bt_1,
+        "Res BT 2": res_bt_2,
+        "Res BT 3": res_bt_3,
         "Unidad Aislacion": unidad_ais,
         "AT-BT 30s": dar_at_bt_30,
         "AT-BT 60s": dar_at_bt_60,
@@ -516,6 +525,17 @@ if os.path.exists(ARCHIVO_CSV):
     st.dataframe(df_historial, use_container_width=True)
 
     ultimo = df_historial.iloc[-1]
+
+    # Reconstruir las etiquetas del registro para el PDF según el grupo almacenado
+    g_conectado = ultimo.get("Grupo Conexion", "Dyn1")
+    if g_conectado == "Dyn1":
+        pdf_at_1, pdf_at_2, pdf_at_3 = "AT H1-H3", "AT H2-H1", "AT H3-H2"
+        pdf_bt_1, pdf_bt_2, pdf_bt_3 = "BT X1-X0", "BT X2-X0", "BT X3-X0"
+        ttr_pdf1, ttr_pdf2, ttr_pdf3 = "H1-H3 / X1-X0", "H2-H1 / X2-X0", "H3-H2 / X3-X0"
+    else:
+        pdf_at_1, pdf_at_2, pdf_at_3 = "AT 1U-1V", "AT 1V-1W", "AT 1W-1U"
+        pdf_bt_1, pdf_bt_2, pdf_bt_3 = "BT 2N-2U", "BT 2N-2V", "BT 2N-2W"
+        ttr_pdf1, ttr_pdf2, ttr_pdf3 = "1U-1V / 2N-2U", "1V-1W / 2N-2V", "1W-1U / 2N-2W"
 
     # ==========================================================
     # GENERACIÓN DEL PDF OFICIAL (PÁGINA 1: PROTOCOLO COMPLETO)
@@ -622,6 +642,11 @@ if os.path.exists(ARCHIVO_CSV):
     pdf.cell(35, h_id, "N° de Serie:", border=1)
     pdf.cell(40, h_id, txt(ultimo.get("N° Serie", "")), border=1, ln=True)
 
+    pdf.cell(40, h_id, "Tipo Instalación:", border=1)
+    pdf.cell(55, h_id, txt(ultimo.get("Tipo Instalacion", "")), border=1)
+    pdf.cell(30, h_id, "Grupo Conexión:", border=1)
+    pdf.cell(65, h_id, txt(ultimo.get("Grupo Conexion", "")), border=1, ln=True)
+
     pdf.cell(40, h_id, "Fecha Inspección:", border=1)
     pdf.cell(35, h_id, txt(ultimo.get("Fecha", "")), border=1)
     pdf.cell(30, h_id, "T. Amb. (°C):", border=1)
@@ -642,31 +667,25 @@ if os.path.exists(ARCHIVO_CSV):
     pdf.cell(190, ALTO_TITULO, txt=" 2. PRUEBAS ELÉCTRICAS", border=1, ln=True, fill=True)
 
     h_pr = 4.5
-    # TAP Asociado
-    pdf.set_font(FUENTE, "B", 7.6)
-    pdf.cell(40, h_pr, "TAP Asociado:", border=1)
-    pdf.set_font(FUENTE, "", 7.6)
-    pdf.cell(150, h_pr, txt(ultimo.get("TAP Asociado", "TAP 1")), border=1, ln=True)
-
     # TTR con Diagnóstico
     pdf.set_font(FUENTE, "B", 7.6)
-    pdf.cell(190, h_pr, txt=txt(" Razón de Transformación (TTR - Tolerancia ≤ 0.5%)"), border=1, ln=True)
+    pdf.cell(190, h_pr, txt=txt(f" Razón de Transformación (TTR - Tolerancia ≤ 0.5% - {g_conectado})"), border=1, ln=True)
     pdf.set_font(FUENTE, "", 6.9)
     pdf.cell(22, h_pr, "Rel. Nominal", border=1, align="C")
-    pdf.cell(28, h_pr, "H1-H3 Med.", border=1, align="C")
+    pdf.cell(28, h_pr, f"{ttr_pdf1} Med.", border=1, align="C")
     pdf.cell(28, h_pr, "%Dif / Estado", border=1, align="C")
-    pdf.cell(28, h_pr, "H2-H1 Med.", border=1, align="C")
+    pdf.cell(28, h_pr, f"{ttr_pdf2} Med.", border=1, align="C")
     pdf.cell(28, h_pr, "%Dif / Estado", border=1, align="C")
-    pdf.cell(28, h_pr, "H3-H2 Med.", border=1, align="C")
+    pdf.cell(28, h_pr, f"{ttr_pdf3} Med.", border=1, align="C")
     pdf.cell(28, h_pr, "%Dif / Estado", border=1, align="C", ln=True)
 
     pdf.cell(22, h_pr, str(ultimo.get("Rel Nominal", "")), border=1, align="C")
-    pdf.cell(28, h_pr, str(ultimo.get("TTR H1-H3", "")), border=1, align="C")
-    pdf.cell(28, h_pr, txt(f"{ultimo.get('Dif % H1-H3', '')}% ({ultimo.get('Est TTR H1-H3', '')})"), border=1, align="C")
-    pdf.cell(28, h_pr, str(ultimo.get("TTR H2-H1", "")), border=1, align="C")
-    pdf.cell(28, h_pr, txt(f"{ultimo.get('Dif % H2-H1', '')}% ({ultimo.get('Est TTR H2-H1', '')})"), border=1, align="C")
-    pdf.cell(28, h_pr, str(ultimo.get("TTR H3-H2", "")), border=1, align="C")
-    pdf.cell(28, h_pr, txt(f"{ultimo.get('Dif % H3-H2', '')}% ({ultimo.get('Est TTR H3-H2', '')})"), border=1, align="C", ln=True)
+    pdf.cell(28, h_pr, str(ultimo.get("TTR 1 Med", "")), border=1, align="C")
+    pdf.cell(28, h_pr, txt(f"{ultimo.get('Dif % 1', '')}% ({ultimo.get('Est TTR 1', '')})"), border=1, align="C")
+    pdf.cell(28, h_pr, str(ultimo.get("TTR 2 Med", "")), border=1, align="C")
+    pdf.cell(28, h_pr, txt(f"{ultimo.get('Dif % 2', '')}% ({ultimo.get('Est TTR 2', '')})"), border=1, align="C")
+    pdf.cell(28, h_pr, str(ultimo.get("TTR 3 Med", "")), border=1, align="C")
+    pdf.cell(28, h_pr, txt(f"{ultimo.get('Dif % 3', '')}% ({ultimo.get('Est TTR 3', '')})"), border=1, align="C", ln=True)
     pdf.ln(SALTO_SUBSECCION)
 
     # Resistencias con unidad seleccionada (µΩ a GΩ)
@@ -675,14 +694,14 @@ if os.path.exists(ARCHIVO_CSV):
     pdf.set_font(FUENTE, "B", 7.6)
     pdf.cell(190, h_pr, txt=" Resistencia de los Enrollados (Microhmetro)", border=1, ln=True)
     pdf.set_font(FUENTE, "", 7.4)
-    pdf.cell(47, h_pr, txt(f"AT H1-H3: {ultimo.get('Res AT H1-H3', '')} {u_at}"), border=1)
-    pdf.cell(47, h_pr, txt(f"AT H2-H1: {ultimo.get('Res AT H2-H1', '')} {u_at}"), border=1)
-    pdf.cell(48, h_pr, txt(f"AT H3-H2: {ultimo.get('Res AT H3-H2', '')} {u_at}"), border=1)
+    pdf.cell(47, h_pr, txt(f"{pdf_at_1}: {ultimo.get('Res AT 1', '')} {u_at}"), border=1)
+    pdf.cell(47, h_pr, txt(f"{pdf_at_2}: {ultimo.get('Res AT 2', '')} {u_at}"), border=1)
+    pdf.cell(48, h_pr, txt(f"{pdf_at_3}: {ultimo.get('Res AT 3', '')} {u_at}"), border=1)
     pdf.cell(48, h_pr, txt(f"Rm a 75°C: {ultimo.get('Res AT 75C', '')} {u_at}"), border=1, ln=True)
 
-    pdf.cell(63, h_pr, txt(f"BT X1-X0: {ultimo.get('Res BT X1-X0', '')} {u_bt}"), border=1)
-    pdf.cell(63, h_pr, txt(f"BT X2-X0: {ultimo.get('Res BT X2-X0', '')} {u_bt}"), border=1)
-    pdf.cell(64, h_pr, txt(f"BT X3-X0: {ultimo.get('Res BT X3-X0', '')} {u_bt}"), border=1, ln=True)
+    pdf.cell(63, h_pr, txt(f"{pdf_bt_1}: {ultimo.get('Res BT 1', '')} {u_bt}"), border=1)
+    pdf.cell(63, h_pr, txt(f"{pdf_bt_2}: {ultimo.get('Res BT 2', '')} {u_bt}"), border=1)
+    pdf.cell(64, h_pr, txt(f"{pdf_bt_3}: {ultimo.get('Res BT 3', '')} {u_bt}"), border=1, ln=True)
     pdf.ln(SALTO_SUBSECCION)
 
     # Aislación DAR con unidad seleccionada (µΩ a GΩ)
