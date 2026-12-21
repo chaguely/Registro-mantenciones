@@ -7,8 +7,10 @@ from fpdf import FPDF
 import pandas as pd
 import streamlit as st
 
-# Configuración de la aplicación
-st.set_page_config(page_title="Protocolo Transformadores - SVF", layout="wide")
+# Configuración inicial de la aplicación
+st.set_page_config(
+    page_title="Protocolo Transformadores - SVF", layout="wide"
+)
 
 st.title("Protocolo de Medición y Diagnóstico - SVF Ingeniería")
 st.markdown("---")
@@ -19,20 +21,11 @@ CARPETA_FOTOS = "fotos_equipo"
 if not os.path.exists(CARPETA_FOTOS):
     os.makedirs(CARPETA_FOTOS)
 
-
-# Inicialización segura del estado
+# Inicializar estado de sesión para persistencia completa de campos
 if "lista_obs_generales" not in st.session_state:
     st.session_state.lista_obs_generales = []
 
-UNIDADES_OHM = [
-    "µΩ",
-    "mΩ",
-    "Ω",
-    "kΩ",
-    "MΩ",
-    "GΩ",
-    "TΩ",
-]
+UNIDADES_OHM = ["µΩ", "mΩ", "Ω", "kΩ", "MΩ", "GΩ", "TΩ"]
 
 
 def buscar_imagen(base_name):
@@ -132,9 +125,7 @@ with col2:
         placeholder="Ej: Transformador N°14",
         key="in_id",
     )
-    n_serie = st.text_input(
-        "N° de Serie", placeholder="Ej: 27693", key="in_serie"
-    )
+    n_serie = st.text_input("N° de Serie", placeholder="Ej: 27693", key="in_serie")
 with col3:
     fecha_inspeccion = st.date_input(
         "Fecha de Inspección", value=date.today(), key="in_fecha"
@@ -163,19 +154,32 @@ refrigeracion = st.radio(
 )
 
 if refrigeracion == "Sumergido en Líquido":
-    temp_liquido = st.number_input(
+    c_liq1, c_liq2, c_liq3 = st.columns(3)
+    temp_liquido = c_liq1.number_input(
         "Temp. Líquido (°C)",
         value=30.0,
         step=0.1,
         format="%.1f",
         key="in_temp_liq",
     )
-    nivel_liquido = st.text_input(
+    nivel_liquido = c_liq2.text_input(
         "Nivel de Líquido", placeholder="Ej: Normal", key="in_nivel_liq"
+    )
+    tipo_liquido = c_liq3.selectbox(
+        "Tipo de Líquido / Refrigerante",
+        [
+            "Aceite Mineral",
+            "Aceite Vegetal / Éster Natural",
+            "Silicona",
+            "Éster Sintético",
+            "Otro",
+        ],
+        key="in_tipo_liq",
     )
 else:
     temp_liquido = "N/A"
     nivel_liquido = "N/A"
+    tipo_liquido = "N/A"
 
 c_lug1, c_lug2 = st.columns(2)
 with c_lug1:
@@ -249,11 +253,7 @@ if "Dyn1" in grupo_conexion:
 else:
     label_at_1, label_at_2, label_at_3 = "AT 1U-1V", "AT 1V-1W", "AT 1W-1U"
     label_bt_1, label_bt_2, label_bt_3 = "BT 2N-2U", "BT 2N-2V", "BT 2N-2W"
-    ttr_l1, ttr_l2, ttr_l3 = (
-        "1U-1V / 2N-2U",
-        "1V-1W / 2N-2V",
-        "1W-1U / 2N-2W",
-    )
+    ttr_l1, ttr_l2, ttr_l3 = "1U-1V / 2N-2U", "1V-1W / 2N-2V", "1W-1U / 2N-2W"
 
 # ==========================================
 # 2. PRUEBAS ELÉCTRICAS
@@ -400,7 +400,7 @@ def evaluar_dar(valor_dar):
 ais_cols = st.columns(4)
 unidad_ais = ais_cols[0].selectbox(
     "Unidad Aislamiento", UNIDADES_OHM, index=6, key="in_u_ais"
-)  # Index 6 selecciona TΩ
+)
 
 with ais_cols[1]:
     st.caption("AT - BT (5 kV)")
@@ -560,7 +560,7 @@ with insp_col2:
 st.markdown("---")
 
 # ==========================================
-# 4. CALIFICACIÓN Y DESTINO (Usado Radio para evitar bugs táctiles)
+# 4. CALIFICACIÓN Y DESTINO
 # ==========================================
 st.subheader("4. Calificación y Destino")
 c_cal1, c_cal2, c_cal3 = st.columns(3)
@@ -614,6 +614,10 @@ OPCIONES_OBS_GENERALES = [
     "Se realiza limpieza criogénica o por solvente dieléctrico de los bushings de MT y BT.",
     "Se reemplazan empaquetaduras de gorro y flange de BT.",
     "Se efectúa recambio de pernería corroída por pernería de acero inoxidable.",
+    "Inspección y limpieza de respirador de sílica gel (reactivación o reemplazo si está saturado).",
+    "Verificación y prueba funcional de relé Buchholz y válvulas de sobrepresión.",
+    "Pintura de retoque en zonas con óxido superficial en chasis y gabinete.",
+    "Se verifica nivel de estanqueidad en visor de nivel de aceite.",
     'Condición del equipo (DAR>1) es "Excelente" o "Aceptable".',
     "Transformador en buen estado, apto para seguir funcionando en red.",
 ]
@@ -706,7 +710,6 @@ st.markdown("---")
 # BOTÓN GUARDAR REGISTRO Y PERSISTENCIA
 # ==========================================
 if st.button("Guardar Registro", type="primary", use_container_width=True):
-    # Promedio AT corregido a 75 °C (constante cobre = 235)
     prom_res_at = (res_at_1 + res_at_2 + res_at_3) / 3.0
     factor_temp = (
         (235.0 + 75.0) / (235.0 + temp_ambiente)
@@ -745,6 +748,7 @@ if st.button("Guardar Registro", type="primary", use_container_width=True):
         "Humedad (%)": humedad,
         "Temp. Líquido (°C)": temp_liquido,
         "Nivel Líquido": nivel_liquido,
+        "Tipo Líquido": tipo_liquido,
         "V1 (V)": v1_input,
         "V2 (V)": v2_input,
         "Rel Nominal": rel_nominal,
@@ -863,9 +867,7 @@ if os.path.exists(ARCHIVO_CSV):
             "1W-1U / 2N-2W",
         )
 
-    # ==========================================================
     # GENERACIÓN DEL PDF OFICIAL (PROPORCIONAL)
-    # ==========================================================
     pdf = PDFPaginado(orientation="P", unit="mm", format="A4")
     FUENTE, USA_UNICODE = configurar_fuente_unicode(pdf)
     pdf.fuente_doc = FUENTE
@@ -1179,7 +1181,7 @@ if os.path.exists(ARCHIVO_CSV):
     y_obs = pdf.get_y()
     pdf.set_xy(11, y_obs + 1.0)
     pdf.multi_cell(188, 4.0, txt(texto_completo), border=0, align="L")
-    h_obs_box = max(pdf.get_y() - y_obs + 2.0, 35.0)  # Ajuste proporcional
+    h_obs_box = max(pdf.get_y() - y_obs + 2.0, 35.0)
     pdf.rect(10, y_obs, 190, h_obs_box)
     pdf.set_y(y_obs + h_obs_box)
     pdf.ln(SALTO_SECCION)
@@ -1208,48 +1210,31 @@ if os.path.exists(ARCHIVO_CSV):
 
     # 7. BLOQUE FIRMAS
     if pdf.get_y() + 41.5 > 285:
-        pdf.add_page()
-        pdf.set_y(243)
-    elif pdf.get_y() < 243:
-        pdf.set_y(243)
-    else:
-        pdf.ln(2.5)
+        pdf.add_page(); pdf.set_y(243)
+    elif pdf.get_y() < 243: pdf.set_y(243)
+    else: pdf.ln(2.5)
 
     y_firma = pdf.get_y()
     firma_sec_procesada = procesar_firma(RUTA_FIRMA_SEC)
     firma_obra_procesada = procesar_firma(RUTA_FIRMA_OBRA)
 
-    if firma_sec_procesada:
-        pdf.image(firma_sec_procesada, x=36, y=y_firma, w=34, h=15.5)
-    if firma_obra_procesada:
-        pdf.image(firma_obra_procesada, x=131, y=y_firma, w=38, h=15.5)
+    if firma_sec_procesada: pdf.image(firma_sec_procesada, x=36, y=y_firma, w=34, h=15.5)
+    if firma_obra_procesada: pdf.image(firma_obra_procesada, x=131, y=y_firma, w=38, h=15.5)
 
     pdf.ln(16.5)
     pdf.set_font(FUENTE, "B", 7.8)
     pdf.cell(95, 3.6, txt="Ingeniero Eléctrico Aut. SEC, clase A", align="C")
-    pdf.cell(
-        95, 3.6, txt="Ingeniero a Cargo de la Obra - SVF", align="C", ln=True
-    )
+    pdf.cell(95, 3.6, txt="Ingeniero a Cargo de la Obra - SVF", align="C", ln=True)
     pdf.set_font(FUENTE, "", 7.3)
     pdf.cell(95, 3.6, txt="RUT: 10.865.479-1", align="C")
     pdf.cell(95, 3.6, txt="SVF INGENIERÍA ELECT. E INDUST.", align="C", ln=True)
     pdf.ln(2.0)
 
     pdf.set_font(FUENTE, "", 6.8)
-    pdf.cell(
-        95, 4.1, "ELABORADO POR: Sr. Santiago Vásquez Fuentealba", border=1
-    )
+    pdf.cell(95, 4.1, "ELABORADO POR: Sr. Santiago Vásquez Fuentealba", border=1)
     pdf.cell(30, 4.1, "DPTO.: ELECT/PREV.", border=1)
-    pdf.cell(
-        65,
-        4.1,
-        txt(f"APLICABLE A: {str(ultimo.get('Cliente', ''))[:28]}"),
-        border=1,
-        ln=True,
-    )
-    pdf.cell(
-        95, 4.1, "REVISADO / APROBADO: SVF INGENIERÍA ELÉCTRICA", border=1
-    )
+    pdf.cell(65, 4.1, txt(f"APLICABLE A: {str(ultimo.get('Cliente', ''))[:28]}"), border=1, ln=True)
+    pdf.cell(95, 4.1, "REVISADO / APROBADO: SVF INGENIERÍA ELÉCTRICA", border=1)
     pdf.cell(30, 4.1, "REV.: 4", border=1)
     pdf.cell(65, 4.1, txt(f"FECHA: {ultimo.get('Fecha', '')}"), border=1, ln=True)
 
@@ -1271,14 +1256,8 @@ if os.path.exists(ARCHIVO_CSV):
     rutas_fotos_str = str(ultimo.get("Rutas Fotos", ""))
     comentarios_fotos_raw = str(ultimo.get("Comentarios Fotos", ""))
     if rutas_fotos_str and rutas_fotos_str != "nan":
-        fotos_validas = [
-            r for r in rutas_fotos_str.split("|") if r and os.path.exists(r)
-        ]
-        lista_coms = (
-            comentarios_fotos_raw.split(" | ")
-            if (comentarios_fotos_raw and comentarios_fotos_raw != "nan")
-            else []
-        )
+        fotos_validas = [r for r in rutas_fotos_str.split("|") if r and os.path.exists(r)]
+        lista_coms = comentarios_fotos_raw.split(" | ") if (comentarios_fotos_raw and comentarios_fotos_raw != "nan") else []
 
         if fotos_validas:
             pdf.set_auto_page_break(auto=True, margin=14)
@@ -1289,9 +1268,7 @@ if os.path.exists(ARCHIVO_CSV):
             pdf.cell(
                 190,
                 7,
-                txt=txt(
-                    f"ANEXO FOTOGRÁFICO - PROTOCOLO N°{ultimo.get('N° Protocolo', '')}"
-                ),
+                txt=txt(f"ANEXO FOTOGRÁFICO - PROTOCOLO N°{ultimo.get('N° Protocolo', '')}"),
                 border=1,
                 ln=True,
                 align="C",
@@ -1311,35 +1288,18 @@ if os.path.exists(ARCHIVO_CSV):
                         y_fila_actual = pdf.get_y()
 
                 x_actual = x_positions[col_idx]
-                comentario_actual = (
-                    lista_coms[idx].strip()
-                    if idx < len(lista_coms) and lista_coms[idx].strip()
-                    else "Sin comentario."
-                )
+                comentario_actual = lista_coms[idx].strip() if idx < len(lista_coms) and lista_coms[idx].strip() else "Sin comentario."
 
                 pdf.rect(x_actual, y_fila_actual, 90, 74)
                 pdf.set_xy(x_actual, y_fila_actual)
                 pdf.set_font(FUENTE, "B", 8)
-                pdf.cell(
-                    90, 5, f"FOTO N°{idx + 1}", border=1, align="C", fill=True
-                )
+                pdf.cell(90, 5, f"FOTO N°{idx + 1}", border=1, align="C", fill=True)
 
-                pdf.image(
-                    ruta_f,
-                    x=x_actual + 5,
-                    y=y_fila_actual + 6.5,
-                    w=80,
-                    h=52,
-                )
+                pdf.image(ruta_f, x=x_actual + 5, y=y_fila_actual + 6.5, w=80, h=52)
 
                 pdf.set_xy(x_actual + 1.5, y_fila_actual + 60)
                 pdf.set_font(FUENTE, "", 7)
-                pdf.multi_cell(
-                    87,
-                    3.5,
-                    txt(f"Obs: {comentario_actual}")[:115],
-                    align="L",
-                )
+                pdf.multi_cell(87, 3.5, txt(f"Obs: {comentario_actual}")[:115], align="L")
 
     pdf_bytes = bytes(pdf.output())
 
@@ -1354,9 +1314,7 @@ if os.path.exists(ARCHIVO_CSV):
     with col_btn2:
         st.download_button(
             label="Descargar Historial en Excel (.csv)",
-            data=df_historial.to_csv(index=False, encoding="utf-8-sig").encode(
-                "utf-8-sig"
-            ),
+            data=df_historial.to_csv(index=False, encoding="utf-8-sig").encode("utf-8-sig"),
             file_name="registros_svf.csv",
             mime="text/csv",
         )
