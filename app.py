@@ -377,7 +377,7 @@ if st.session_state.lista_obs_generales:
         with c_sel_txt:
             st.success(f"{idx_sel + 1}. {item_sel}")
         with c_sel_del:
-            if st.button("Quitar", key=f"del_obs_{idx_sel}"): // Re-rerun state
+            if st.button("Quitar", key=f"del_obs_{idx_sel}"):
                 st.session_state.lista_obs_generales.pop(idx_sel)
                 st.rerun()
 else:
