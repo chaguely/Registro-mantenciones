@@ -19,12 +19,12 @@ CARPETA_FOTOS = "fotos_equipo"
 if not os.path.exists(CARPETA_FOTOS):
     os.makedirs(CARPETA_FOTOS)
 
-# Inicializar estado de sesión para la lista dinámica de Observaciones Generales
+# Inicializar estado de sesión para persistencia de datos
 if "lista_obs_generales" not in st.session_state:
     st.session_state.lista_obs_generales = []
 
-# Escala completa de unidades con símbolo Ohm (Ω)
-UNIDADES_OHM = ["µΩ", "mΩ", "Ω", "kΩ", "MΩ", "GΩ"]
+# Escala completa de unidades con símbolo Ohm (Ω) incluyendo Tera (TΩ)
+UNIDADES_OHM = ["µΩ", "mΩ", "Ω", "kΩ", "MΩ", "GΩ", "TΩ"]
 
 
 def buscar_imagen(base_name):
@@ -119,27 +119,32 @@ RUTA_FIRMA_OBRA = buscar_imagen("firma_obra")
 # 1. IDENTIFICACIÓN Y CONDICIONES DEL EQUIPO
 # ==========================================
 st.subheader("1. Identificación y Condiciones del Equipo")
-col1, col2, col3, col4 = st.columns(4)
-with col1:
-    n_protocolo = st.text_input("N° Protocolo", placeholder="Ej: 479")
-    cliente = st.text_input("Cliente", placeholder="Ej: DP WORLD LIRQUEN S.A.")
-with col2:
-    id_equipo = st.text_input("ID / Ubicación del Equipo", placeholder="Ej: Transformador N°14")
-    n_serie = st.text_input("N° de Serie", placeholder="Ej: 27693")
-with col3:
-    fecha_inspeccion = st.date_input("Fecha de Inspección", value=date.today())
-    temp_ambiente = st.number_input("Temp. Ambiente (°C)", value=20.0, step=0.1, format="%.1f")
-with col4:
-    humedad = st.number_input("Humedad (%)", value=50.0, step=0.1, format="%.1f")
-    temp_liquido = st.number_input("Temp. Líquido (°C)", value=30.0, step=0.1, format="%.1f")
 
-c_lug1, c_lug2 = st.columns(2)
-with c_lug1:
-    lugar_inspeccion = st.selectbox("Lugar de Inspección", ["Terreno", "Taller", "Almacen", "Contratista"])
-    tipo_instalacion = st.selectbox("Tipo de Instalación", ["Aérea", "Subterránea", "Bajo Techo"])
-with c_lug2:
-    nivel_liquido = st.text_input("Nivel de Líquido", placeholder="Ej: Normal")
-    grupo_conexion = st.selectbox("Grupo de Conexión", ["Dyn1", "Dyn11"])
+with st.form("form_identificacion"):
+    col1, col2, col3, col4 = st.columns(4)
+    with col1:
+        n_protocolo = st.text_input("N° Protocolo", placeholder="Ej: 479", key="f_protocolo")
+        cliente = st.text_input("Cliente", placeholder="Ej: DP WORLD LIRQUEN S.A.", key="f_cliente")
+    with col2:
+        id_equipo = st.text_input("ID / Ubicación del Equipo", placeholder="Ej: Transformador N°14", key="f_id")
+        n_serie = st.text_input("N° de Serie", placeholder="Ej: 27693", key="f_serie")
+    with col3:
+        fecha_inspeccion = st.date_input("Fecha de Inspección", value=date.today(), key="f_fecha")
+        temp_ambiente = st.number_input("Temp. Ambiente (°C)", value=20.0, step=0.1, format="%.1f", key="f_temp_amb")
+    with col4:
+        humedad = st.number_input("Humedad (%)", value=50.0, step=0.1, format="%.1f", key="f_humedad")
+        temp_liquido = st.number_input("Temp. Líquido (°C)", value=30.0, step=0.1, format="%.1f", key="f_temp_liq")
+
+    c_lug1, c_lug2 = st.columns(2)
+    with c_lug1:
+        lugar_inspeccion = st.selectbox("Lugar de Inspección", ["Terreno", "Taller", "Almacen", "Contratista"], key="f_lugar")
+        tipo_instalacion = st.selectbox("Tipo de Instalación", ["Aérea", "Subterránea", "Bajo Techo"], key="f_instalacion")
+        tap_seleccionado = st.text_input("TAP Asociado", placeholder="Ej: TAP 1", key="f_tap")
+    with c_lug2:
+        nivel_liquido = st.text_input("Nivel de Líquido", placeholder="Ej: Normal", key="f_nivel_liq")
+        grupo_conexion = st.selectbox("Grupo de Conexión", ["Dyn1", "Dyn11"], key="f_grupo_conexion")
+
+    st.form_submit_button("Guardar Datos de Identificación")
 
 st.markdown("---")
 
@@ -151,6 +156,7 @@ fotos_equipo = st.file_uploader(
     "Seleccione hasta 10 fotografías del equipo:",
     type=["jpg", "jpeg", "png"],
     accept_multiple_files=True,
+    key="f_fotos_equipo"
 )
 
 comentarios_fotos = []
@@ -192,23 +198,23 @@ else:
     ttr_l1, ttr_l2, ttr_l3 = "1U-1V / 2N-2U", "1V-1W / 2N-2V", "1W-1U / 2N-2W"
 
 # ==========================================
-# 2. PRUEBAS ELÉCTRICAS (Cálculo en tiempo real)
+# 2. PRUEBAS ELÉCTRICAS
 # ==========================================
 st.subheader("2. Pruebas Eléctricas")
 
 # Razón de Transformación (TTR)
 st.markdown(f"**Razón de Transformación (TTR - Tolerancia: Dif % ≤ 0.5% - {grupo_conexion})**")
 ttr_cols = st.columns(3)
-v1_input = ttr_cols[0].number_input("Tensión Primaria V1 (V)", value=13200.0, step=10.0, format="%.0f")
-v2_input = ttr_cols[1].number_input("Tensión Secundaria V2 (V)", value=400.0, step=1.0, format="%.0f")
+v1_input = ttr_cols[0].number_input("Tensión Primaria V1 (V)", value=13200.0, step=10.0, format="%.0f", key="f_v1")
+v2_input = ttr_cols[1].number_input("Tensión Secundaria V2 (V)", value=400.0, step=1.0, format="%.0f", key="f_v2")
 
 rel_nominal = round((v1_input * math.sqrt(3)) / v2_input, 3) if v2_input > 0 else 0.0
 ttr_cols[2].metric("Relación Nominal Calculada", f"{rel_nominal:.3f}")
 
 ttr_med_cols = st.columns(3)
-h1_med = ttr_med_cols[0].number_input(f"{ttr_l1} Medido", value=0.000, step=0.001, format="%.3f")
-h2_med = ttr_med_cols[1].number_input(f"{ttr_l2} Medido", value=0.000, step=0.001, format="%.3f")
-h3_med = ttr_med_cols[2].number_input(f"{ttr_l3} Medido", value=0.000, step=0.001, format="%.3f")
+h1_med = ttr_med_cols[0].number_input(f"{ttr_l1} Medido", value=0.000, step=0.001, format="%.3f", key="f_ttr_h1")
+h2_med = ttr_med_cols[1].number_input(f"{ttr_l2} Medido", value=0.000, step=0.001, format="%.3f", key="f_ttr_h2")
+h3_med = ttr_med_cols[2].number_input(f"{ttr_l3} Medido", value=0.000, step=0.001, format="%.3f", key="f_ttr_h3")
 
 if rel_nominal > 0:
     dif_h1 = round(((rel_nominal - h1_med) / rel_nominal) * 100, 4)
@@ -230,24 +236,23 @@ st.info(
 
 st.markdown("---")
 
-# Resistencia de los Enrollados con selector completo (µΩ a GΩ)
+# Resistencia de los Enrollados
 st.markdown("**Resistencia de los Enrollados (Microhmetro)**")
-
 res_at_cols = st.columns(4)
 unidad_at = res_at_cols[0].selectbox("Unidad AT", UNIDADES_OHM, index=1, key="u_res_at")
-res_at_1 = res_at_cols[1].number_input(f"{label_at_1} ({unidad_at})", value=0.000, step=0.001, format="%.3f")
-res_at_2 = res_at_cols[2].number_input(f"{label_at_2} ({unidad_at})", value=0.000, step=0.001, format="%.3f")
-res_at_3 = res_at_cols[3].number_input(f"{label_at_3} ({unidad_at})", value=0.000, step=0.001, format="%.3f")
+res_at_1 = res_at_cols[1].number_input(f"{label_at_1} ({unidad_at})", value=0.000, step=0.001, format="%.3f", key="f_res_at_1")
+res_at_2 = res_at_cols[2].number_input(f"{label_at_2} ({unidad_at})", value=0.000, step=0.001, format="%.3f", key="f_res_at_2")
+res_at_3 = res_at_cols[3].number_input(f"{label_at_3} ({unidad_at})", value=0.000, step=0.001, format="%.3f", key="f_res_at_3")
 
 res_bt_cols = st.columns(4)
 unidad_bt = res_bt_cols[0].selectbox("Unidad BT", UNIDADES_OHM, index=1, key="u_res_bt")
-res_bt_1 = res_bt_cols[1].number_input(f"{label_bt_1} ({unidad_bt})", value=0.000, step=0.001, format="%.3f")
-res_bt_2 = res_bt_cols[2].number_input(f"{label_bt_2} ({unidad_bt})", value=0.000, step=0.001, format="%.3f")
-res_bt_3 = res_bt_cols[3].number_input(f"{label_bt_3} ({unidad_bt})", value=0.000, step=0.001, format="%.3f")
+res_bt_1 = res_bt_cols[1].number_input(f"{label_bt_1} ({unidad_bt})", value=0.000, step=0.001, format="%.3f", key="f_res_bt_1")
+res_bt_2 = res_bt_cols[2].number_input(f"{label_bt_2} ({unidad_bt})", value=0.000, step=0.001, format="%.3f", key="f_res_bt_2")
+res_bt_3 = res_bt_cols[3].number_input(f"{label_bt_3} ({unidad_bt})", value=0.000, step=0.001, format="%.3f", key="f_res_bt_3")
 
 st.markdown("---")
 
-# Aislación (Megohmetro - Test DAR) con selector completo (µΩ a GΩ)
+# Aislación (Megohmetro - Test DAR) con Tera-ohm incluido
 st.markdown("**Aislación (Megohmetro - Test DAR = Lectura 60s / Lectura 30s)**")
 
 
@@ -261,28 +266,28 @@ def evaluar_dar(valor_dar):
 
 
 ais_cols = st.columns(4)
-unidad_ais = ais_cols[0].selectbox("Unidad Aislamiento", UNIDADES_OHM, index=5, key="u_ais")
+unidad_ais = ais_cols[0].selectbox("Unidad Aislamiento", UNIDADES_OHM, index=6, key="u_ais")
 
 with ais_cols[1]:
     st.caption("AT - BT (5 kV)")
-    dar_at_bt_30 = st.number_input(f"AT-BT Inicial 30s ({unidad_ais})", value=0.00, step=0.01, format="%.2f")
-    dar_at_bt_60 = st.number_input(f"AT-BT Final 60s ({unidad_ais})", value=0.00, step=0.01, format="%.2f")
+    dar_at_bt_30 = st.number_input(f"AT-BT Inicial 30s ({unidad_ais})", value=0.00, step=0.01, format="%.2f", key="f_dar_at_bt_30")
+    dar_at_bt_60 = st.number_input(f"AT-BT Final 60s ({unidad_ais})", value=0.00, step=0.01, format="%.2f", key="f_dar_at_bt_60")
     dar_at_bt = round(dar_at_bt_60 / dar_at_bt_30, 2) if dar_at_bt_30 > 0 else 0.0
     cond_dar_at_bt, color_at_bt = evaluar_dar(dar_at_bt)
     st.metric("DAR AT-BT", f"{dar_at_bt:.2f}", delta=cond_dar_at_bt, delta_color=color_at_bt)
 
 with ais_cols[2]:
     st.caption("AT - M (5 kV)")
-    dar_at_m_30 = st.number_input(f"AT-M Inicial 30s ({unidad_ais})", value=0.00, step=0.01, format="%.2f")
-    dar_at_m_60 = st.number_input(f"AT-M Final 60s ({unidad_ais})", value=0.00, step=0.01, format="%.2f")
+    dar_at_m_30 = st.number_input(f"AT-M Inicial 30s ({unidad_ais})", value=0.00, step=0.01, format="%.2f", key="f_dar_at_m_30")
+    dar_at_m_60 = st.number_input(f"AT-M Final 60s ({unidad_ais})", value=0.00, step=0.01, format="%.2f", key="f_dar_at_m_60")
     dar_at_m = round(dar_at_m_60 / dar_at_m_30, 2) if dar_at_m_30 > 0 else 0.0
     cond_dar_at_m, color_at_m = evaluar_dar(dar_at_m)
     st.metric("DAR AT-M", f"{dar_at_m:.2f}", delta=cond_dar_at_m, delta_color=color_at_m)
 
 with ais_cols[3]:
     st.caption("BT - M (500 V)")
-    dar_bt_m_30 = st.number_input(f"BT-M Inicial 30s ({unidad_ais})", value=0.00, step=0.01, format="%.2f")
-    dar_bt_m_60 = st.number_input(f"BT-M Final 60s ({unidad_ais})", value=0.00, step=0.01, format="%.2f")
+    dar_bt_m_30 = st.number_input(f"BT-M Inicial 30s ({unidad_ais})", value=0.00, step=0.01, format="%.2f", key="f_dar_bt_m_30")
+    dar_bt_m_60 = st.number_input(f"BT-M Final 60s ({unidad_ais})", value=0.00, step=0.01, format="%.2f", key="f_dar_bt_m_60")
     dar_bt_m = round(dar_bt_m_60 / dar_bt_m_30, 2) if dar_bt_m_30 > 0 else 0.0
     cond_dar_bt_m, color_dar_bt_m = evaluar_dar(dar_bt_m)
     st.metric("DAR BT-M", f"{dar_bt_m:.2f}", delta=cond_dar_bt_m, delta_color=color_dar_bt_m)
@@ -295,20 +300,20 @@ st.markdown("---")
 st.subheader("3. Inspección Visual")
 insp_col1, insp_col2 = st.columns(2)
 with insp_col1:
-    pintura = st.radio("Pintura", ["Buen Estado", "Regular", "Malo"], horizontal=True)
-    empaquetaduras = st.radio("Empaquetaduras", ["Buen Estado", "Regular", "Malo"], horizontal=True)
-    aisladores_at = st.radio("Aisladores AT", ["Buen Estado", "Regular", "Malo"], horizontal=True)
-    aisladores_bt = st.radio("Aisladores BT", ["Buen Estado", "Regular", "Malo"], horizontal=True)
-    termometro = st.radio("Termómetro", ["Buen Estado", "Regular", "Malo"], horizontal=True)
-    indicador_nivel = st.radio("Indicador de Nivel", ["Buen Estado", "Regular", "Malo"], horizontal=True)
+    pintura = st.radio("Pintura", ["Buen Estado", "Regular", "Malo"], horizontal=True, key="f_pintura")
+    empaquetaduras = st.radio("Empaquetaduras", ["Buen Estado", "Regular", "Malo"], horizontal=True, key="f_empaquetaduras")
+    aisladores_at = st.radio("Aisladores AT", ["Buen Estado", "Regular", "Malo"], horizontal=True, key="f_ais_at")
+    aisladores_bt = st.radio("Aisladores BT", ["Buen Estado", "Regular", "Malo"], horizontal=True, key="f_ais_bt")
+    termometro = st.radio("Termómetro", ["Buen Estado", "Regular", "Malo"], horizontal=True, key="f_termometro")
+    indicador_nivel = st.radio("Indicador de Nivel", ["Buen Estado", "Regular", "Malo"], horizontal=True, key="f_ind_nivel")
 
 with insp_col2:
-    valvula = st.radio("Válvula de Drenaje", ["Buen Estado", "Regular", "Malo"], horizontal=True)
-    prensas_at = st.radio("Prensas AT", ["Buen Estado", "Regular", "Malo"], horizontal=True)
-    prensas_bt = st.radio("Prensas BT", ["Buen Estado", "Regular", "Malo"], horizontal=True)
-    copete_at = st.radio("Copete AT", ["Buen Estado", "Regular", "Malo"], horizontal=True)
-    copete_bt = st.radio("Copete BT", ["Buen Estado", "Regular", "Malo"], horizontal=True)
-    flanges = st.radio("Flanges", ["Buen Estado", "Regular", "Malo"], horizontal=True)
+    valvula = st.radio("Válvula de Drenaje", ["Buen Estado", "Regular", "Malo"], horizontal=True, key="f_valvula")
+    prensas_at = st.radio("Prensas AT", ["Buen Estado", "Regular", "Malo"], horizontal=True, key="f_prensas_at")
+    prensas_bt = st.radio("Prensas BT", ["Buen Estado", "Regular", "Malo"], horizontal=True, key="f_prensas_bt")
+    copete_at = st.radio("Copete AT", ["Buen Estado", "Regular", "Malo"], horizontal=True, key="f_copete_at")
+    copete_bt = st.radio("Copete BT", ["Buen Estado", "Regular", "Malo"], horizontal=True, key="f_copete_bt")
+    flanges = st.radio("Flanges", ["Buen Estado", "Regular", "Malo"], horizontal=True, key="f_flanges")
 
 st.markdown("---")
 
@@ -319,32 +324,30 @@ st.subheader("4. Calificación y Destino")
 c_cal1, c_cal2, c_cal3 = st.columns(3)
 with c_cal1:
     st.write("**Condición según Inspección:**")
-    cond_reut = st.checkbox("Reutilizable (REUT)")
-    cond_mant = st.checkbox("Mantención en Taller (MANT)")
-    cond_malo = st.checkbox("Baja (MALO)")
+    cond_reut = st.checkbox("Reutilizable (REUT)", key="f_reut")
+    cond_mant = st.checkbox("Mantención en Taller (MANT)", key="f_mant")
+    cond_malo = st.checkbox("Baja (MALO)", key="f_malo")
 
 with c_cal2:
     st.write("**Status de Usuario para Destino:**")
-    stat_inst = st.checkbox("Instalable (INST)")
-    stat_repa = st.checkbox("Para reparación (REPA)")
-    stat_bfal = st.checkbox("Baja por falla (BFAL)")
-    stat_bobs = st.checkbox("Baja por obsolecencia (BOBS)")
-    stat_brob = st.checkbox("Baja por robo (BROB)")
+    stat_inst = st.checkbox("Instalable (INST)", key="f_inst")
+    stat_repa = st.checkbox("Para reparación (REPA)", key="f_repa")
+    stat_bfal = st.checkbox("Baja por falla (BFAL)", key="f_bfal")
+    stat_bobs = st.checkbox("Baja por obsolecencia (BOBS)", key="f_bobs")
+    stat_brob = st.checkbox("Baja por robo (BROB)", key="f_brob")
 
 with c_cal3:
     st.write("**Tipo de Mantenimiento Requerido:**")
-    mcm = st.checkbox("Mant. correctivo mayor (MCM)")
-    mpb = st.checkbox("Mant. preventivo básico (MPB)")
-    na = st.checkbox("No aplica (NA)")
+    mcm = st.checkbox("Mant. correctivo mayor (MCM)", key="f_mcm")
+    mpb = st.checkbox("Mant. preventivo básico (MPB)", key="f_mpb")
+    na = st.checkbox("No aplica (NA)", key="f_na")
 
 st.markdown("---")
 
 # ==========================================
-# 5. OBSERVACIONES GENERALES (Lista dinámica con botón +)
+# 5. OBSERVACIONES GENERALES
 # ==========================================
 st.subheader("5. Observaciones Generales")
-st.caption("Presione (+) junto a cada observación predefinida para agregarla a la lista del protocolo:")
-
 OPCIONES_OBS_GENERALES = [
     "Se desgasifica el equipo",
     "Se toman muestra de aceite para analisis de laboratorio FQ y CR.",
@@ -361,7 +364,7 @@ for idx_opt, texto_opt in enumerate(OPCIONES_OBS_GENERALES):
     with c_opt_txt:
         st.write(f"• {texto_opt}")
     with c_opt_btn:
-        if st.button("(+)", key=f"add_obs_{idx_opt}", help="Agregar a la lista"):
+        if st.button("(+)", key=f"add_obs_{idx_opt}"):
             if texto_opt not in st.session_state.lista_obs_generales:
                 st.session_state.lista_obs_generales.append(texto_opt)
 
@@ -375,8 +378,6 @@ if st.session_state.lista_obs_generales:
             if st.button("Quitar", key=f"del_obs_{idx_sel}"):
                 st.session_state.lista_obs_generales.pop(idx_sel)
                 st.rerun()
-else:
-    st.info("Ninguna observación general agregada aún. Use los botones (+) de arriba.")
 
 st.markdown("---")
 
@@ -385,9 +386,7 @@ st.markdown("---")
 # ==========================================
 st.subheader("6. Observaciones Específicas")
 observaciones_especificas = st.text_area(
-    "Ingrese manually observaciones específicas encontradas en terreno:",
-    placeholder="Toque aquí para escribir hallazgos específicos con el teclado...",
-    height=130,
+    "Ingrese manualmente observaciones específicas:", key="f_obs_esp", height=130
 )
 
 st.markdown("---")
@@ -396,7 +395,6 @@ st.markdown("---")
 # BOTÓN GUARDAR REGISTRO
 # ==========================================
 if st.button("Guardar Registro", type="primary", use_container_width=True):
-    # Promedio AT corregido a 75 °C (constante cobre = 235)
     prom_res_at = (res_at_1 + res_at_2 + res_at_3) / 3.0
     factor_temp = (235.0 + 75.0) / (235.0 + temp_ambiente)
     res_at_75 = round(prom_res_at * factor_temp, 4)
@@ -421,6 +419,7 @@ if st.button("Guardar Registro", type="primary", use_container_width=True):
         "N° Serie": n_serie,
         "Tipo Instalacion": tipo_instalacion,
         "Grupo Conexion": grupo_conexion,
+        "TAP": tap_seleccionado,
         "Temp. Amb (°C)": temp_ambiente,
         "Humedad (%)": humedad,
         "Temp. Líquido (°C)": temp_liquido,
@@ -647,6 +646,11 @@ if os.path.exists(ARCHIVO_CSV):
     pdf.cell(30, h_id, "Grupo Conexión:", border=1)
     pdf.cell(65, h_id, txt(ultimo.get("Grupo Conexion", "")), border=1, ln=True)
 
+    pdf.cell(40, h_id, "TAP Asociado:", border=1)
+    pdf.cell(55, h_id, txt(ultimo.get("TAP", "")), border=1)
+    pdf.cell(30, h_id, "", border=1)
+    pdf.cell(65, h_id, "", border=1, ln=True)
+
     pdf.cell(40, h_id, "Fecha Inspección:", border=1)
     pdf.cell(35, h_id, txt(ultimo.get("Fecha", "")), border=1)
     pdf.cell(30, h_id, "T. Amb. (°C):", border=1)
@@ -688,7 +692,7 @@ if os.path.exists(ARCHIVO_CSV):
     pdf.cell(28, h_pr, txt(f"{ultimo.get('Dif % 3', '')}% ({ultimo.get('Est TTR 3', '')})"), border=1, align="C", ln=True)
     pdf.ln(SALTO_SUBSECCION)
 
-    # Resistencias con unidad seleccionada (µΩ a GΩ)
+    # Resistencias con unidad seleccionada
     u_at = ultimo.get("Unidad AT", "mΩ")
     u_bt = ultimo.get("Unidad BT", "mΩ")
     pdf.set_font(FUENTE, "B", 7.6)
@@ -704,7 +708,7 @@ if os.path.exists(ARCHIVO_CSV):
     pdf.cell(64, h_pr, txt(f"{pdf_bt_3}: {ultimo.get('Res BT 3', '')} {u_bt}"), border=1, ln=True)
     pdf.ln(SALTO_SUBSECCION)
 
-    # Aislación DAR con unidad seleccionada (µΩ a GΩ)
+    # Aislación DAR con Tera-ohm incluido
     u_ais = ultimo.get("Unidad Aislacion", "GΩ")
     pdf.set_font(FUENTE, "B", 7.6)
     pdf.cell(190, h_pr, txt=txt(f" Aislación (Megohmetro en {u_ais} - DAR <1 Deficiente | 1-1.4 Aceptable | >1.4 Excelente)"), border=1, ln=True)
@@ -757,7 +761,7 @@ if os.path.exists(ARCHIVO_CSV):
         pdf.cell(60, 4.4, txt(ultimo.get(k2, "")), border=1, ln=True)
     pdf.ln(SALTO_SECCION)
 
-    # 4. OBSERVACIONES GENERALES (Caja con altura mínima y alineación limpia a la izquierda)
+    # 4. OBSERVACIONES GENERALES
     pdf.set_font(FUENTE, "B", 8.5)
     pdf.cell(190, ALTO_TITULO, txt=" 4. OBSERVACIONES GENERALES", border=1, ln=True, fill=True)
     pdf.set_font(FUENTE, "", 7.3)
@@ -802,7 +806,7 @@ if os.path.exists(ARCHIVO_CSV):
 
     pdf.ln(SALTO_SECCION)
 
-    # 5. OBSERVACIONES ESPECÍFICAS (Alineación izquierda para evitar espaciado estirado)
+    # 5. OBSERVACIONES ESPECÍFICAS
     pdf.set_font(FUENTE, "B", 8.5)
     pdf.cell(190, ALTO_TITULO, txt=" 5. OBSERVACIONES ESPECÍFICAS", border=1, ln=True, fill=True)
     pdf.set_font(FUENTE, "", 7.3)
@@ -843,7 +847,6 @@ if os.path.exists(ARCHIVO_CSV):
     pdf.cell(64, h_cal, f"Instalable (INST): [{ultimo.get('INST', ' ')}]", border=1, ln=True)
 
     # 7. BLOQUE DE FIRMAS FIJAS, PIE DOCUMENTAL Y CONTACTO
-    # Altura aproximada del bloque inferior = 39.5 mm; footer inicia en Y=286 mm
     if pdf.get_y() + 41.5 > 285:
         pdf.add_page()
         pdf.set_y(243)
@@ -894,9 +897,7 @@ if os.path.exists(ARCHIVO_CSV):
     )
     pdf.set_text_color(0, 0, 0)
 
-    # ==========================================================
     # 8. PÁGINA 2+: ANEXO FOTOGRÁFICO NUMERADO CON COMENTARIOS
-    # ==========================================================
     rutas_fotos_str = str(ultimo.get("Rutas Fotos", ""))
     comentarios_fotos_raw = str(ultimo.get("Comentarios Fotos", ""))
     if rutas_fotos_str and rutas_fotos_str != "nan":
